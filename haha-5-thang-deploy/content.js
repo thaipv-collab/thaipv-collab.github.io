@@ -19,7 +19,7 @@ const CONFIG = {
     ogTitle: "Haha tròn 5 tháng tuổi · 11.12.2026",
     ogDescription:
       "Trang kỷ niệm bé Phạm Nhật Duy (Haha) tròn 5 tháng tuổi — lá thư nhỏ, ảnh kỷ niệm 0–5 tháng và lời chúc từ gia đình.",
-    ogImage: "assets/photos/cover.jpg",
+    ogImage: "https://thaipv-collab.github.io/GiadinhHaHa/haha-5-thang-deploy/assets/photos/cover.jpg",
   },
 
   /* 2. BÌA THƯ (PHẦN ĐẦU TRANG)
@@ -33,6 +33,9 @@ const CONFIG = {
     // Đặt ảnh bìa tại assets/photos/cover.jpg (nếu chưa có file, trang tự hiện thẻ chờ dễ thương)
     coverPhoto: "assets/photos/cover.jpg",
     coverCaption: "Chào ông bà và cả nhà, con là Haha đây ạ!",
+    // Đặt file ghi âm tiếng cười/bi bô thật của bé tại assets/audio/haha-laugh.mp3
+    laughAudio: "assets/audio/haha-laugh.mp3",
+    laughButtonText: "Nghe tiếng Haha cười",
     ctaText: "Mở bức thư",
   },
 
@@ -238,6 +241,9 @@ const CONFIG = {
     ctaText: "Ông bà và cô chú muốn gửi thêm lời chúc cho Haha?",
     ctaButtonText: "Gửi lời chúc cho Haha",
     ctaSoonText: "Gửi lời chúc cho Haha · Sắp mở",
+    // Dán link Web App Google Apps Script vào đây để đồng bộ bình luận giữa mọi điện thoại
+    // (Xem hướng dẫn 2 phút trong file HUONG-DAN-DONG-BO-BINH-LUAN.md)
+    commentApiUrl: "https://script.google.com/macros/s/AKfycbwBJzt2wykprmB8RkVpu6bNY3Eg1Jw5WUCb3abhshdLe-buh473OOCWKK2cRkXNYPVELw/exec",
     // Điền số điện thoại Zalo thật (ví dụ: "0912345678"), hoặc để trống "" nếu chưa mở
     zaloPhone: "",
   },
@@ -254,14 +260,20 @@ const CONFIG = {
       "Cảm ơn ông bà và cả nhà đã kiên nhẫn ghép trọn khoảnh khắc đáng yêu này. Chúc gia đình mình một mùa Giáng Sinh an lành, ấm áp và thật nhiều tiếng cười bên Haha!",
   },
 
-  /* 9. KẾT TRANG
-     → Sửa ảnh gia đình (familyPhoto) và dòng kết tại đây */
+  /* 9. KẾT TRANG & BỘ ĐẾM NGƯỢC TÁI SỬ DỤNG CHO CÁC MỐC TIẾP THEO
+     → Sau này sang tháng 7, 8 hay 1 tuổi chỉ cần đổi targetTitle và targetDate */
   closing: {
     // Ảnh kết trang (có thể đổi sang ảnh cả gia đình bất cứ lúc nào)
     familyPhoto: "assets/photos/ngay tron 5 thang/03.jpg",
     familyPhotoAlt: "Khoảnh khắc ấm áp ngày Haha tròn 5 tháng",
     title: "Hẹn con ở tháng thứ 6",
     note: "Cảm ơn ông bà và cả nhà đã ghé thăm góc kỷ niệm nhỏ của Haha.",
+    countdown: {
+      label: "Đếm ngược tới cột mốc kế tiếp",
+      targetTitle: "Haha tròn 6 tháng tuổi · 11.01.2027",
+      targetDate: "2027-01-11T00:00:00+07:00",
+      reachedText: "✦ Chào mừng Haha đã chạm tới cột mốc mới thật rực rỡ! ✦",
+    },
     backToTopText: "Lên đầu trang",
   },
 };

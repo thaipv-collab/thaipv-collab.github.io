@@ -7,12 +7,15 @@
   <title>Haha tròn 5 tháng tuổi · 11.12.2026</title>
   <meta name="description" content="Trang kỷ niệm bé Phạm Nhật Duy (Haha) tròn 5 tháng tuổi dành cho gia đình.">
 
-  <!-- Thẻ Open Graph cơ bản khi chia sẻ qua Zalo / Facebook -->
+  <!-- Thẻ Open Graph đầy đủ khi chia sẻ vào nhóm Zalo / Facebook gia đình -->
   <meta property="og:type" content="website">
   <meta property="og:locale" content="vi_VN">
+  <meta property="og:url" content="https://thaipv-collab.github.io/GiadinhHaHa/">
   <meta property="og:title" content="Haha tròn 5 tháng tuổi · 11.12.2026">
   <meta property="og:description" content="Mừng bé Phạm Nhật Duy (Haha) tròn 5 tháng tuổi — lá thư nhỏ, ảnh kỷ niệm 0–5 tháng và lời chúc từ gia đình.">
-  <meta property="og:image" content="assets/photos/cover.jpg">
+  <meta property="og:image" content="https://thaipv-collab.github.io/GiadinhHaHa/haha-5-thang-deploy/assets/photos/cover.jpg">
+  <meta property="og:image:width" content="748">
+  <meta property="og:image:height" content="1024">
 
   <!-- Google Fonts: Playfair Display (tiêu đề cổ điển), Great Vibes (nét viết tay Giáng Sinh), Be Vietnam Pro (nội dung), hỗ trợ đầy đủ tiếng Việt -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -22,6 +25,11 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Màn chào sân: Video tuyết rơi Giáng Sinh chuyển mượt sang trang web -->
+  <div id="snow-intro" class="snow-intro" aria-hidden="true">
+    <video id="intro-video" class="intro-video" src="assets/videos/intro.mp4" poster="assets/photos/intro-poster.jpg" autoplay muted playsinline preload="auto"></video>
+  </div>
+
   <!-- Thanh tiến trình cuộn trang ánh vàng với ngôi sao trượt nhẹ -->
   <div class="scroll-progress" aria-hidden="true">
     <div class="scroll-progress-bar" id="scroll-progress-bar">
@@ -84,11 +92,11 @@
     <!-- 5. Năm điều bố mẹ yêu ở con -->
     <section id="five-loves" class="section section-loves" aria-labelledby="loves-heading"></section>
 
-    <!-- 6. Lời chúc của gia đình -->
-    <section id="wishes" class="section section-wishes" aria-labelledby="wishes-heading"></section>
-
-    <!-- 6.5. Mini-game ghép mảnh kỷ niệm 3x3 -->
+    <!-- 6. Mini-game ghép mảnh kỷ niệm 3x3 -->
     <section id="puzzle" class="section section-puzzle" aria-labelledby="puzzle-heading"></section>
+
+    <!-- 7. Gửi nụ hôn, Lời chúc của gia đình & Khung bình luận gửi Haha -->
+    <section id="wishes" class="section section-wishes" aria-labelledby="wishes-heading"></section>
   </main>
 
   <!-- 7. Kết trang -->
@@ -108,7 +116,13 @@
         </button>
 
         <figure class="lightbox-figure">
-          <img id="lightbox-img" src="" alt="" width="1200" height="900">
+          <div class="lightbox-img-stage">
+            <img id="lightbox-img" src="" alt="" width="1200" height="900">
+            <div id="lightbox-speech" class="lightbox-speech" hidden>
+              <span class="lightbox-speech-tag">Haha thì thầm</span>
+              <p id="lightbox-speech-text" class="lightbox-speech-text"></p>
+            </div>
+          </div>
           <figcaption class="lightbox-meta">
             <span id="lightbox-caption" class="lightbox-caption"></span>
             <span id="lightbox-counter" class="lightbox-counter"></span>

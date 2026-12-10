@@ -445,17 +445,105 @@
       });
     }
 
-    // Nhịp chuông hồi hộp tăng dần trong 2.3 giây khi hộp quà rung lắc chuẩn bị mở
-    function playGiftTension() {
-      if (pausedByVideo) return;
+    // Nhạc Riser kịch tính 2.35s khi mở hộp quà (ưu tiên assets/audio/gift-riser.mp3, fallback Cinematic Riser Web Audio)
+    function playSynthesizedRiser() {
+      const audioCtx = ensureContext();
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      const dur = 2.32;
+
+      // 1. Sub-bass & harmonic swell tăng dần đều, ấm áp không gắt
+      const swellOsc = audioCtx.createOscillator();
+      swellOsc.type = "sawtooth";
+      swellOsc.frequency.setValueAtTime(65.41, now);
+      swellOsc.frequency.exponentialRampToValueAtTime(146.83, now + dur);
+
+      const swellFilter = audioCtx.createBiquadFilter();
+      swellFilter.type = "lowpass";
+      swellFilter.frequency.setValueAtTime(160, now);
+      swellFilter.frequency.exponentialRampToValueAtTime(1400, now + dur);
+      swellFilter.Q.setValueAtTime(2.2, now);
+
+      const swellGain = audioCtx.createGain();
+      swellGain.gain.setValueAtTime(0.001, now);
+      swellGain.gain.exponentialRampToValueAtTime(0.085, now + dur * 0.92);
+      swellGain.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.08);
+
+      swellOsc.connect(swellFilter);
+      swellFilter.connect(swellGain);
+      swellGain.connect(audioCtx.destination);
+      swellOsc.start(now);
+      swellOsc.stop(now + dur + 0.1);
+
+      // 2. Luồng gió ánh sáng (Air Whoosh Riser) quét tần số tăng kịch tính
+      if (noiseBuffer) {
+        const whoosh = audioCtx.createBufferSource();
+        whoosh.buffer = noiseBuffer;
+        whoosh.loop = true;
+
+        const bp = audioCtx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.setValueAtTime(320, now);
+        bp.frequency.exponentialRampToValueAtTime(4800, now + dur);
+        bp.Q.setValueAtTime(2.8, now);
+
+        const wg = audioCtx.createGain();
+        wg.gain.setValueAtTime(0.001, now);
+        wg.gain.exponentialRampToValueAtTime(0.07, now + dur * 0.94);
+        wg.gain.exponentialRampToValueAtTime(0.0001, now + dur + 0.06);
+
+        whoosh.connect(bp);
+        bp.connect(wg);
+        wg.connect(audioCtx.destination);
+        whoosh.start(now);
+        whoosh.stop(now + dur + 0.08);
+      }
+
+      // 3. Chuỗi chuông pha lê tăng tốc về cao trào
       const steps = [
-        [523.25, 0.25], [587.33, 0.65], [659.25, 1.0],
+        [523.25, 0.2], [587.33, 0.62], [659.25, 0.98],
         [783.99, 1.3], [880.0, 1.56], [987.77, 1.78],
         [1046.5, 1.96], [1174.66, 2.12], [1318.5, 2.24],
       ];
       steps.forEach(function (pair, i) {
-        playCrystalBell(pair[0], 0.35, 0.022 + i * 0.003, pair[1]);
+        playCrystalBell(pair[0], 0.36, 0.018 + i * 0.003, pair[1]);
       });
+    }
+
+    // Khởi tạo sẵn gift-riser.mp3 (đã cắt đoạn im lặng & chuẩn hóa âm lượng) để phát tức thì không trễ
+    let preloadedRiser = null;
+    function getRiserAudio() {
+      if (!preloadedRiser) {
+        preloadedRiser = new Audio("assets/audio/gift-riser.mp3");
+        preloadedRiser.preload = "auto";
+        preloadedRiser.volume = 0.88;
+      }
+      return preloadedRiser;
+    }
+
+    function playGiftTension() {
+      if (pausedByVideo) return;
+      if (enabled && bgAudio && !bgAudio.paused) {
+        fadeBgVolume(0.06, 200);
+      }
+      try {
+        const riserAudio = getRiserAudio();
+        riserAudio.currentTime = 0;
+        riserAudio.volume = 0.88;
+        let fellBack = false;
+        const fallback = function () {
+          if (fellBack) return;
+          fellBack = true;
+          playSynthesizedRiser();
+        };
+        riserAudio.addEventListener("error", fallback, { once: true });
+        const p = riserAudio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(fallback);
+        }
+      } catch (err) {
+        playSynthesizedRiser();
+      }
     }
 
     // Chùm chuông lễ hội tưng bừng khi cuộn tới Ngày tròn 5 tháng
@@ -506,6 +594,71 @@
         }
       } catch (err) {
         playSynthesizedSantaLaugh();
+      }
+    }
+
+    // Phát tiếng cười / bi bô thật của bé Haha (assets/audio/haha-laugh.mp3)
+    let currentHahaAudio = null;
+
+    function playHahaLaugh(src, onStateChange) {
+      if (pausedByVideo) return;
+      const notify = function (isPlaying) {
+        if (typeof onStateChange === "function") onStateChange(isPlaying);
+      };
+
+      if (currentHahaAudio && !currentHahaAudio.paused) {
+        currentHahaAudio.pause();
+        currentHahaAudio.currentTime = 0;
+        notify(false);
+        if (enabled && bgAudio && !bgAudio.paused) {
+          fadeBgVolume(TARGET_BG_VOLUME, 500);
+        }
+        return;
+      }
+
+      const audioSrc = src || "assets/audio/haha-laugh.mp3";
+      try {
+        const audio = new Audio(audioSrc);
+        audio.volume = 0.85;
+        currentHahaAudio = audio;
+        let endedOrFailed = false;
+
+        const finish = function (isError) {
+          if (endedOrFailed) return;
+          endedOrFailed = true;
+          notify(false);
+          if (enabled && bgAudio && !bgAudio.paused) {
+            fadeBgVolume(TARGET_BG_VOLUME, 600);
+          }
+          if (isError) {
+            playCelebrationFanfare(true);
+            magicToast.show(
+              "Bố mẹ sắp thêm file tiếng cười của Haha (assets/audio/haha-laugh.mp3) nhé! ♥",
+              3400
+            );
+          }
+        };
+
+        if (enabled && bgAudio && !bgAudio.paused) {
+          fadeBgVolume(0.08, 180);
+        }
+        notify(true);
+        audio.addEventListener("ended", function () {
+          finish(false);
+        }, { once: true });
+        audio.addEventListener("error", function () {
+          finish(true);
+        }, { once: true });
+
+        const p = audio.play();
+        if (p && typeof p.catch === "function") {
+          p.catch(function () {
+            finish(true);
+          });
+        }
+      } catch (err) {
+        notify(false);
+        playCelebrationFanfare(true);
       }
     }
 
@@ -577,6 +730,7 @@
       playSleighBells: playSleighBells,
       playCelebrationFanfare: playCelebrationFanfare,
       playSantaMagic: playSantaMagic,
+      playHahaLaugh: playHahaLaugh,
       pauseForVideo: pauseForVideo,
       resumeAfterVideo: resumeAfterVideo,
     };
@@ -1278,12 +1432,70 @@
   }
 
   /* --------------------------------------------------------------------------
+     Màn chào sân: Video tuyết rơi Giáng Sinh chuyển mượt sang trang web
+     -------------------------------------------------------------------------- */
+  function initSnowIntro() {
+    const overlay = document.getElementById("snow-intro");
+    const video = document.getElementById("intro-video");
+    if (!overlay) return;
+
+    if (prefersReducedMotion || !video) {
+      overlay.hidden = true;
+      return;
+    }
+
+    let clearing = false;
+    let finished = false;
+    let fallbackTimer = null;
+
+    function startClear() {
+      if (clearing || finished) return;
+      clearing = true;
+      overlay.classList.add("is-clearing");
+      setTimeout(function () {
+        if (finished) return;
+        finished = true;
+        try {
+          video.pause();
+        } catch (e) {}
+        overlay.classList.add("is-done");
+        overlay.hidden = true;
+      }, 1680);
+    }
+
+    // Rút ngắn thời lượng rõ xuống 0.95s rồi kéo dài pha mờ blur tan mượt 1.65s sang trang web
+    video.addEventListener("timeupdate", function () {
+      if (!clearing && video.currentTime >= 0.95) {
+        startClear();
+      }
+    });
+
+    video.addEventListener("ended", startClear);
+    video.addEventListener("error", startClear);
+
+    // Chạm màn hình bất kỳ lúc nào để lướt vào trang ngay
+    overlay.addEventListener("click", startClear);
+
+    // Dự phòng an toàn nếu trình duyệt không hỗ trợ autoplay
+    fallbackTimer = setTimeout(startClear, 1800);
+
+    video.muted = true;
+    const p = video.play();
+    if (p && typeof p.catch === "function") {
+      p.catch(function () {
+        clearTimeout(fallbackTimer);
+        setTimeout(startClear, 900);
+      });
+    }
+  }
+
+  /* --------------------------------------------------------------------------
      Nhấn đúp vào bất kỳ khoảng không gian nào trên trang (trừ ảnh, nút, video)
      Hỗ trợ cả chuột (dblclick) lẫn chạm đúp trên điện thoại (double-tap)
      -------------------------------------------------------------------------- */
   function initGlobalDoubleClickMagic() {
     const excludedSelector =
-      "img, button, a, video, input, textarea, select, .polaroid-card, .hero-photo-box, .closing-photo-wrap, .lightbox, .sound-toggle, .puzzle-board, .puzzle-tile, .gift-cinema";
+      "img, button, a, video, input, textarea, select, .polaroid-card, .hero-photo-box, .closing-photo-wrap, .lightbox, .sound-toggle, .puzzle-board, .puzzle-tile, .gift-cinema, .comment-box, .carousel-controls, .chapter-contribute, .snow-intro";
 
     let lastTriggerAt = 0;
     let lastClickTime = 0;
@@ -1377,17 +1589,40 @@
   }
 
   /* --------------------------------------------------------------------------
-     Hộp xem ảnh lớn (Lightbox)
+     Hộp xem ảnh lớn (Lightbox) — kèm ô thoại vui của bé Haha ở góc dưới trái
      -------------------------------------------------------------------------- */
   const lightbox = (function createLightbox() {
     const root = document.getElementById("lightbox");
     const imgEl = document.getElementById("lightbox-img");
     const captionEl = document.getElementById("lightbox-caption");
     const counterEl = document.getElementById("lightbox-counter");
+    const speechBox = document.getElementById("lightbox-speech");
+    const speechText = document.getElementById("lightbox-speech-text");
     const closeBtn = document.getElementById("lightbox-close");
     const prevBtn = document.getElementById("lightbox-prev");
     const nextBtn = document.getElementById("lightbox-next");
     const stage = document.getElementById("lightbox-stage");
+
+    // Kho câu thoại tự giới thiệu & nói vui không giới hạn của bé Haha
+    const hahaQuotes = [
+      "“Chào ông bà ạ, con là Haha đây! Hôm nay con ngoan lắm luôn!”",
+      "“Cô chú nhìn hai cái má bánh bao của con có cưng hông nè~”",
+      "“Bức này con đang tạo dáng mẫu nhí cho bố mẹ chụp đó ạ!”",
+      "“Hehe, ai đang ngắm ảnh con mà cười tủm tỉm thế kia?”",
+      "“Con là Phạm Nhật Duy, tên ở nhà là Haha — chuyên phát năng lượng tích cực!”",
+      "“Ông bà ơi, con lớn thêm một xíu rồi nè, sắp biết nói chuyện rồi đó!”",
+      "“Mùa Giáng Sinh đầu tiên của con ấm áp nhất trên đời luôn ạ!”",
+      "“Tấm này con đang hóng chuyện cả nhà mình đó, ai gọi con đấy?”",
+      "“Con xin gửi một nụ cười tít mắt tới tất cả mọi người nhé!”",
+      "“Bố mẹ bảo nhìn ảnh này của con là hết mệt liền luôn đó ạ!”",
+      "“Chào cả nhà! Con ăn ngoan, ngủ ngoan để mau lớn đi chơi Tết nha!”",
+      "“Ui, máy ảnh đâu rồi, để con cười thêm một cái thật tươi nào!”",
+      "“Ông già Noel ơi, năm nay con ngoan lắm, tặng con thêm thật nhiều cái thơm nha!”",
+      "“Ai lướt qua tấm này nhớ gửi cho con một cái thơm má nhé ạ!”",
+      "“Con đang suy nghĩ xem lát nữa nên cười hay nên bi bô gọi bố mẹ đây~”",
+      "“Cảm ơn ông bà và cô chú đã lưu giữ thật nhiều kỷ niệm đẹp cho Haha!”",
+    ];
+    let lastQuoteIdx = -1;
 
     let items = [];
     let currentIndex = 0;
@@ -1397,6 +1632,14 @@
     let touchEndX = 0;
     let touchEndY = 0;
 
+    function pickQuote(item) {
+      if (item && item.speech) return item.speech;
+      let idx = Math.floor(Math.random() * hahaQuotes.length);
+      if (idx === lastQuoteIdx) idx = (idx + 1) % hahaQuotes.length;
+      lastQuoteIdx = idx;
+      return hahaQuotes[idx];
+    }
+
     function updateView() {
       if (!items.length) return;
       const item = items[currentIndex];
@@ -1405,6 +1648,16 @@
       captionEl.textContent = item.caption || "";
       counterEl.textContent =
         items.length > 1 ? currentIndex + 1 + " / " + items.length : "";
+
+      if (speechBox && speechText) {
+        speechText.textContent = pickQuote(item);
+        speechBox.hidden = false;
+        // Reset animation nhẹ mỗi khi chuyển ảnh
+        speechBox.style.animation = "none";
+        void speechBox.offsetWidth;
+        speechBox.style.animation = "";
+      }
+
       const hideNav = items.length <= 1;
       prevBtn.hidden = hideNav;
       nextBtn.hidden = hideNav;
@@ -1545,19 +1798,6 @@
       "</svg>";
     container.appendChild(lights);
 
-    container.appendChild(
-      createHeroDeco(
-        '<svg viewBox="0 0 130 100" fill="none">' +
-          '<path d="M4 12 C 36 22, 68 42, 98 72" stroke="#1E4635" stroke-opacity="0.52" stroke-width="1.9" stroke-linecap="round"/>' +
-          '<path d="M24 20 L 42 10 M38 28 L 58 20 M52 38 L 74 32 M66 50 L 88 46 M32 24 L 22 42 M48 35 L 38 56 M64 48 L 56 68" stroke="#1E4635" stroke-opacity="0.4" stroke-width="1.5" stroke-linecap="round"/>' +
-          '<circle cx="48" cy="36" r="4.2" fill="#8E2933" fill-opacity="0.82"/>' +
-          '<circle cx="57" cy="41" r="3.4" fill="#8E2933" fill-opacity="0.7"/>' +
-          '<circle cx="45" cy="44" r="3.2" fill="#C69B4B" fill-opacity="0.85"/>' +
-          "</svg>",
-        "hero-deco-pine-left"
-      )
-    );
-
     const magicStar = createHeroDeco(
       '<svg viewBox="0 0 64 64" fill="none"><path d="M32 6l5.2 18.8L56 30l-18.8 5.2L32 54l-5.2-18.8L8 30l18.8-5.2L32 6Z" fill="#DFBA70" stroke="#C69B4B" stroke-width="1.2"/></svg>',
       "hero-deco-star-right"
@@ -1568,18 +1808,6 @@
       triggerChristmasMagic(pos.x, pos.y);
     });
     container.appendChild(magicStar);
-
-    container.appendChild(
-      createHeroDeco(
-        '<svg viewBox="0 0 120 90" fill="none">' +
-          '<path d="M116 78 C 86 68, 56 50, 26 24" stroke="#1E4635" stroke-opacity="0.42" stroke-width="1.9" stroke-linecap="round"/>' +
-          '<path d="M96 68 L 78 78 M82 60 L 62 68 M66 50 L 46 56 M86 62 L 96 44 M70 52 L 80 34" stroke="#1E4635" stroke-opacity="0.34" stroke-width="1.5" stroke-linecap="round"/>' +
-          '<circle cx="72" cy="54" r="3.8" fill="#8E2933" fill-opacity="0.78"/>' +
-          '<circle cx="64" cy="49" r="3" fill="#C69B4B" fill-opacity="0.8"/>' +
-          "</svg>",
-        "hero-deco-pine-bottom"
-      )
-    );
 
     const inner = el("div", "hero-inner");
 
@@ -1660,23 +1888,34 @@
     }
     inner.appendChild(frame);
 
-    const btn = el("button", "btn btn-primary hero-fade hero-fade-delay-3");
-    btn.type = "button";
-    btn.appendChild(el("span", "btn-wax-dot", "✦"));
-    btn.appendChild(el("span", "", baby.ctaText || "Mở lá thư"));
-    btn.addEventListener("click", function (event) {
-      const pos = getEventCoords(event, btn);
-      spawnSnowBurst(pos.x, pos.y, 18);
-      festiveAudio.enableIfNeeded();
-      festiveAudio.playSparkle();
-      smoothScrollTo(document.getElementById("letter"));
-      if (typeof openLetterEnvelopeFn === "function") {
-        setTimeout(function () {
-          openLetterEnvelopeFn(true);
-        }, 380);
-      }
+    // Nút nhỏ xinh "Nghe tiếng Haha cười"
+    const laughBtn = el("button", "hero-laugh-btn hero-fade hero-fade-delay-3");
+    laughBtn.type = "button";
+    const waves = el("span", "hero-laugh-waves");
+    waves.setAttribute("aria-hidden", "true");
+    waves.appendChild(el("i", ""));
+    waves.appendChild(el("i", ""));
+    waves.appendChild(el("i", ""));
+    const laughLabel = el(
+      "span",
+      "",
+      baby.laughButtonText || "Nghe tiếng Haha cười"
+    );
+    laughBtn.appendChild(waves);
+    laughBtn.appendChild(laughLabel);
+
+    laughBtn.addEventListener("click", function (event) {
+      const pos = getEventCoords(event, laughBtn);
+      spawnSparkleHeartBurst(pos.x, pos.y);
+      hahaStickers.spawnBurst(pos.x, pos.y, 3);
+      festiveAudio.playHahaLaugh(baby.laughAudio, function (isPlaying) {
+        laughBtn.classList.toggle("is-playing", isPlaying);
+        laughLabel.textContent = isPlaying
+          ? "Đang phát tiếng Haha..."
+          : baby.laughButtonText || "Nghe tiếng Haha cười";
+      });
     });
-    inner.appendChild(btn);
+    inner.appendChild(laughBtn);
 
     container.appendChild(inner);
   }
@@ -1689,13 +1928,6 @@
     if (!section || !letter) return;
 
     const wrap = el("div", "container");
-    const header = el("div", "section-header reveal");
-    header.appendChild(createSectionOrnament());
-    const heading = el("h2", "section-title", letter.title);
-    heading.id = "letter-heading";
-    header.appendChild(heading);
-    wrap.appendChild(header);
-
     const stage = el("div", "letter-stage reveal");
 
     // Phong bì đóng kín ban đầu
@@ -1923,31 +2155,69 @@
       }
 
       const rawPhotos = Array.isArray(chapter.photos) ? chapter.photos : [];
-      const normalizedPhotos = rawPhotos
+      const basePhotos = rawPhotos
         .map(function (item) {
           if (typeof item === "string" && item.trim()) {
             return {
               src: (chapter.folder || "") + item.trim(),
               caption: "",
+              speech: "",
             };
           }
           if (item && typeof item === "object" && item.file) {
             return {
               src: (chapter.folder || "") + String(item.file).trim(),
               caption: item.caption ? String(item.caption).trim() : "",
+              speech: item.speech ? String(item.speech).trim() : "",
             };
           }
           return null;
         })
         .filter(Boolean);
 
+      // Đọc thêm ảnh gia đình đã góp cho chương này (lưu trong localStorage)
+      const chapterStorageKey = "haha_5m_photos_" + (chapter.id || chapterIndex);
+      let contributedPhotos = [];
+      try {
+        const saved = localStorage.getItem(chapterStorageKey);
+        if (saved) contributedPhotos = JSON.parse(saved) || [];
+      } catch (e) {}
+
+      let allPhotos = basePhotos.concat(contributedPhotos);
       const photoTarget = specialPhotosContainer || article;
 
-      if (normalizedPhotos.length === 0) {
-        photoTarget.appendChild(createPlaceholderCard(emptyText, emptyHint, "photo"));
-      } else {
-        const grid = el("div", "polaroid-grid");
-        normalizedPhotos.forEach(function (photo, index) {
+      const carouselWrap = el("div", "chapter-carousel");
+      const track = el("div", "polaroid-track");
+      const prevBtn = el("button", "carousel-arrow carousel-arrow-prev", "‹");
+      prevBtn.type = "button";
+      prevBtn.setAttribute("aria-label", "Xem ảnh trước");
+      const nextBtn = el("button", "carousel-arrow carousel-arrow-next", "›");
+      nextBtn.type = "button";
+      nextBtn.setAttribute("aria-label", "Xem ảnh kế tiếp");
+
+      carouselWrap.appendChild(prevBtn);
+      carouselWrap.appendChild(track);
+      carouselWrap.appendChild(nextBtn);
+      photoTarget.appendChild(carouselWrap);
+
+      function updateCarouselArrows() {
+        const total = allPhotos.length;
+        const hideArrows = total <= 1;
+        prevBtn.hidden = hideArrows;
+        nextBtn.hidden = hideArrows;
+        track.classList.toggle("is-single", hideArrows);
+      }
+
+      function renderChapterPhotos(scrollToEnd) {
+        track.innerHTML = "";
+        if (allPhotos.length === 0) {
+          track.appendChild(createPlaceholderCard(emptyText, emptyHint, "photo"));
+          prevBtn.hidden = true;
+          nextBtn.hidden = true;
+          return;
+        }
+
+        allPhotos.forEach(function (photo, index) {
           const btn = el("button", "polaroid-card");
           btn.type = "button";
           btn.setAttribute(
@@ -1981,13 +2251,135 @@
             const pos = getEventCoords(event, btn);
             spawnSnowBurst(pos.x, pos.y, 16);
             festiveAudio.playSparkle();
-            lightbox.open(normalizedPhotos, index, btn);
+            lightbox.open(allPhotos, index, btn);
           });
 
-          grid.appendChild(btn);
+          track.appendChild(btn);
         });
-        photoTarget.appendChild(grid);
+
+        updateCarouselArrows();
+        if (scrollToEnd) {
+          requestAnimationFrame(function () {
+            track.scrollTo({ left: track.scrollWidth, behavior: "smooth" });
+          });
+        }
       }
+
+      function scrollCarousel(dir) {
+        const firstCard = track.querySelector(".polaroid-card");
+        const stepWidth = firstCard ? firstCard.offsetWidth + 18 : 280;
+        track.scrollBy({
+          left: dir * stepWidth,
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+        });
+      }
+
+      prevBtn.addEventListener("click", function () {
+        scrollCarousel(-1);
+      });
+      nextBtn.addEventListener("click", function () {
+        scrollCarousel(1);
+      });
+
+      renderChapterPhotos(false);
+
+      // Nút "+ Góp thêm ảnh kỷ niệm" ở cuối mỗi chương tháng
+      const contributeWrap = el("div", "chapter-contribute");
+      const fileInput = document.createElement("input");
+      fileInput.type = "file";
+      fileInput.accept = "image/*";
+      fileInput.multiple = true;
+      fileInput.hidden = true;
+
+      const contributeBtn = el("button", "contribute-btn", "+ Góp ảnh");
+      contributeBtn.type = "button";
+      contributeBtn.setAttribute("aria-label", "Góp thêm ảnh vào mục này");
+      contributeBtn.addEventListener("click", function () {
+        fileInput.click();
+      });
+
+      function compressUploadedImage(file, done) {
+        const reader = new FileReader();
+        reader.onload = function (ev) {
+          const tempImg = new Image();
+          tempImg.onload = function () {
+            try {
+              const maxSide = 840;
+              let w = tempImg.naturalWidth || tempImg.width;
+              let h = tempImg.naturalHeight || tempImg.height;
+              if (w > maxSide || h > maxSide) {
+                if (w >= h) {
+                  h = Math.round((h * maxSide) / w);
+                  w = maxSide;
+                } else {
+                  w = Math.round((w * maxSide) / h);
+                  h = maxSide;
+                }
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext("2d");
+              ctx.drawImage(tempImg, 0, 0, w, h);
+              done(canvas.toDataURL("image/jpeg", 0.78));
+            } catch (err) {
+              done(ev.target.result);
+            }
+          };
+          tempImg.onerror = function () {
+            done(null);
+          };
+          tempImg.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      fileInput.addEventListener("change", function () {
+        const files = Array.prototype.slice.call(fileInput.files || []).slice(0, 6);
+        if (!files.length) return;
+        let processed = 0;
+        let added = 0;
+
+        files.forEach(function (file) {
+          compressUploadedImage(file, function (dataUrl) {
+            processed += 1;
+            if (dataUrl) {
+              const newItem = {
+                src: dataUrl,
+                caption: "Ảnh gia đình vừa góp ♥",
+                speech: "“Cảm ơn cả nhà đã góp thêm ảnh đẹp cho Haha nha!” ♥",
+              };
+              contributedPhotos.push(newItem);
+              allPhotos = basePhotos.concat(contributedPhotos);
+              added += 1;
+            }
+            if (processed === files.length && added > 0) {
+              try {
+                localStorage.setItem(
+                  chapterStorageKey,
+                  JSON.stringify(contributedPhotos)
+                );
+              } catch (e) {
+                magicToast.show("Đã thêm ảnh (bộ nhớ trình duyệt gần đầy).", 3000);
+              }
+              renderChapterPhotos(true);
+              const pos = getEventCoords(null, contributeBtn);
+              spawnSnowBurst(pos.x, pos.y, 18);
+              confettiField.launchAt(pos.x, pos.y, 20);
+              festiveAudio.playSparkle();
+              magicToast.show(
+                "Đã góp thêm " + added + " ảnh vào " + (chapter.badge || "chương này") + "! ♥",
+                3000
+              );
+            }
+          });
+        });
+        fileInput.value = "";
+      });
+
+      contributeWrap.appendChild(fileInput);
+      contributeWrap.appendChild(contributeBtn);
+      photoTarget.appendChild(contributeWrap);
 
       if (specialPhotosContainer) {
         article.appendChild(specialPhotosContainer);
@@ -2052,8 +2444,10 @@
           "aria-label",
           "Phát video: " + (item.caption || "Khoảnh khắc của Haha")
         );
-        playBtn.appendChild(el("span", "video-play-circle", "▶"));
-        playBtn.appendChild(el("span", "video-play-label", "Bấm để xem có tiếng"));
+        const playCircle = el("span", "video-play-circle");
+        playCircle.innerHTML =
+          '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5z"/></svg>';
+        playBtn.appendChild(playCircle);
 
         function pauseOtherVideos() {
           const allVideos = grid.querySelectorAll("video");
@@ -2168,6 +2562,9 @@
     const grid = el("div", "loves-grid");
     (loves.items || []).slice(0, 5).forEach(function (item, index) {
       const card = el("article", "love-card reveal");
+      card.appendChild(
+        el("span", "love-step-num", "✦ 0" + (index + 1))
+      );
       card.appendChild(createLoveSvg(item.icon || fallbackIcons[index]));
 
       const textWrap = el("div", "love-text");
@@ -2191,25 +2588,8 @@
     if (!section || !wishes) return;
 
     const wrap = el("div", "container");
-    const header = el("div", "section-header reveal");
-    header.appendChild(createSectionOrnament());
-    const heading = el("h2", "section-title", wishes.title);
-    heading.id = "wishes-heading";
-    header.appendChild(heading);
-    if (wishes.subtitle) {
-      header.appendChild(el("p", "section-subtitle", wishes.subtitle));
-    }
-    wrap.appendChild(header);
 
-    const list = el("div", "wishes-list");
-    (wishes.items || []).forEach(function (item) {
-      const card = el("article", "wish-card reveal");
-      card.appendChild(el("p", "wish-message", "“" + item.message + "”"));
-      card.appendChild(el("p", "wish-author", "— " + item.author));
-      list.appendChild(card);
-    });
-    wrap.appendChild(list);
-
+    // 1. Mục Gửi nụ hôn cho Haha (dùng trực tiếp ảnh khung Giáng Sinh kiss-frame.jpg)
     const cta = el("div", "wishes-cta reveal");
     cta.appendChild(
       el(
@@ -2307,8 +2687,174 @@
     cta.appendChild(kissBtn);
     cta.appendChild(kissReply);
     cta.appendChild(kissCounter);
-
     wrap.appendChild(cta);
+
+    // 2. Tiêu đề & Danh sách lời chúc của ông bà, bố mẹ (đặt sau mục gửi nụ hôn)
+    const header = el("div", "section-header reveal");
+    header.appendChild(createSectionOrnament());
+    const heading = el("h2", "section-title", wishes.title);
+    heading.id = "wishes-heading";
+    header.appendChild(heading);
+    if (wishes.subtitle) {
+      header.appendChild(el("p", "section-subtitle", wishes.subtitle));
+    }
+    wrap.appendChild(header);
+
+    const list = el("div", "wishes-list");
+    (wishes.items || []).forEach(function (item) {
+      const card = el("article", "wish-card reveal");
+      card.appendChild(el("p", "wish-message", "“" + item.message + "”"));
+      card.appendChild(el("p", "wish-author", "— " + item.author));
+      list.appendChild(card);
+    });
+    wrap.appendChild(list);
+
+    // 3. Khung bình luận gọn kiểu trang phim để mọi người gõ lời nhắn gửi trực tiếp cho Haha
+    const commentBox = el("div", "comment-box reveal");
+    const cHeader = el("div", "comment-box-header");
+    cHeader.appendChild(el("h3", "comment-box-title", "Viết lời nhắn gửi Haha"));
+    const cCount = el("span", "comment-box-count", "0 lời nhắn");
+    cHeader.appendChild(cCount);
+    commentBox.appendChild(cHeader);
+
+    const form = el("form", "comment-form");
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.className = "comment-input";
+    nameInput.placeholder = "Tên của bạn (ví dụ: Cô Lan, Chú Minh, Ông nội...)";
+    nameInput.maxLength = 50;
+    nameInput.setAttribute("aria-label", "Tên người gửi lời nhắn");
+
+    const msgInput = document.createElement("textarea");
+    msgInput.className = "comment-textarea";
+    msgInput.placeholder = "Gõ lời chúc ấm áp gửi tới bé Haha...";
+    msgInput.maxLength = 300;
+    msgInput.required = true;
+    msgInput.setAttribute("aria-label", "Nội dung lời nhắn gửi Haha");
+
+    const formFooter = el("div", "comment-form-footer");
+    const commentApiUrl = String(wishes.commentApiUrl || "").trim();
+    const noteEl = el(
+      "span",
+      "comment-note",
+      commentApiUrl
+        ? "Đồng bộ lời nhắn của cả nhà ✦"
+        : "Lời nhắn hiện ngay bên dưới ✦"
+    );
+    formFooter.appendChild(noteEl);
+    const submitBtn = el("button", "comment-submit-btn", "Gửi lời chúc");
+    submitBtn.type = "submit";
+    formFooter.appendChild(submitBtn);
+
+    form.appendChild(nameInput);
+    form.appendChild(msgInput);
+    form.appendChild(formFooter);
+    commentBox.appendChild(form);
+
+    const feed = el("div", "comment-feed");
+    commentBox.appendChild(feed);
+
+    const STORAGE_KEY = "haha_5m_family_comments";
+    let comments = [];
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) comments = JSON.parse(raw) || [];
+    } catch (e) {}
+
+    function formatNowTime() {
+      const d = new Date();
+      const pad = function (n) {
+        return String(n).padStart(2, "0");
+      };
+      return (
+        pad(d.getHours()) +
+        ":" +
+        pad(d.getMinutes()) +
+        " · " +
+        pad(d.getDate()) +
+        "/" +
+        pad(d.getMonth() + 1)
+      );
+    }
+
+    function renderCommentFeed() {
+      feed.innerHTML = "";
+      cCount.textContent = comments.length + " lời nhắn";
+      if (!comments.length) {
+        feed.appendChild(
+          el("p", "comment-empty", "Hãy là người đầu tiên viết lời nhắn yêu thương cho Haha nhé ♥")
+        );
+        return;
+      }
+      comments.forEach(function (c) {
+        const item = el("div", "comment-item");
+        const initial = String(c.author || "H").trim().charAt(0).toUpperCase() || "H";
+        item.appendChild(el("div", "comment-avatar", initial));
+        const content = el("div", "comment-content");
+        const meta = el("div", "comment-meta");
+        meta.appendChild(el("span", "comment-author", c.author || "Người thân của Haha"));
+        meta.appendChild(el("span", "comment-time", c.time || "Vừa xong"));
+        content.appendChild(meta);
+        content.appendChild(el("p", "comment-text", c.text));
+        item.appendChild(content);
+        feed.appendChild(item);
+      });
+    }
+
+    // Tự tải bình luận chung của cả nhà từ Google Sheets nếu đã cấu hình commentApiUrl
+    if (commentApiUrl && typeof fetch === "function") {
+      fetch(commentApiUrl)
+        .then(function (res) {
+          return res.json();
+        })
+        .then(function (data) {
+          if (Array.isArray(data)) {
+            comments = data.slice(0, 80);
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(comments));
+            } catch (e) {}
+            renderCommentFeed();
+          }
+        })
+        .catch(function () {});
+    }
+
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const text = msgInput.value.trim();
+      if (!text) return;
+      const author = nameInput.value.trim() || "Người thân của Haha";
+      const entry = {
+        author: author,
+        text: text,
+        time: formatNowTime(),
+      };
+      comments.unshift(entry);
+      if (comments.length > 80) comments = comments.slice(0, 80);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(comments));
+      } catch (e) {}
+      msgInput.value = "";
+      renderCommentFeed();
+
+      // Đồng bộ lời nhắn lên Google Sheets (text/plain tránh lỗi CORS preflight)
+      if (commentApiUrl && typeof fetch === "function") {
+        fetch(commentApiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(entry),
+        }).catch(function () {});
+      }
+
+      const pos = getEventCoords(null, submitBtn);
+      spawnSparkleHeartBurst(pos.x, pos.y);
+      spawnSnowBurst(pos.x, pos.y, 12);
+      festiveAudio.playSparkle();
+      magicToast.show("Đã gửi lời nhắn yêu thương tới Haha! ♥", 2800);
+    });
+
+    renderCommentFeed();
+    wrap.appendChild(commentBox);
     section.appendChild(wrap);
   }
 
@@ -2886,6 +3432,72 @@
       card.appendChild(el("p", "closing-note", closing.note));
     }
 
+    // Bộ đếm ngược thời gian tịnh tiến (Ngày · Giờ · Phút · Giây) — tái sử dụng qua CONFIG.closing.countdown
+    if (closing.countdown && closing.countdown.targetDate) {
+      const cdCfg = closing.countdown;
+      const targetMs = new Date(cdCfg.targetDate).getTime();
+      if (!isNaN(targetMs)) {
+        const cdBox = el("div", "countdown-box");
+        if (cdCfg.label) {
+          cdBox.appendChild(el("p", "countdown-label", cdCfg.label));
+        }
+        if (cdCfg.targetTitle) {
+          cdBox.appendChild(el("p", "countdown-target", cdCfg.targetTitle));
+        }
+
+        const cdGrid = el("div", "countdown-grid");
+        const units = [
+          { key: "days", name: "Ngày" },
+          { key: "hours", name: "Giờ" },
+          { key: "mins", name: "Phút" },
+          { key: "secs", name: "Giây" },
+        ];
+        const numNodes = {};
+        units.forEach(function (u) {
+          const box = el("div", "countdown-unit");
+          const num = el("span", "countdown-num", "00");
+          box.appendChild(num);
+          box.appendChild(el("span", "countdown-name", u.name));
+          cdGrid.appendChild(box);
+          numNodes[u.key] = num;
+        });
+        cdBox.appendChild(cdGrid);
+
+        const reachedEl = el(
+          "p",
+          "countdown-reached",
+          cdCfg.reachedText || "✦ Chào mừng Haha đã chạm tới cột mốc mới! ✦"
+        );
+        reachedEl.hidden = true;
+        cdBox.appendChild(reachedEl);
+
+        function updateCountdown() {
+          const diff = targetMs - Date.now();
+          if (diff <= 0) {
+            cdGrid.hidden = true;
+            reachedEl.hidden = false;
+            return;
+          }
+          const totalSecs = Math.floor(diff / 1000);
+          const days = Math.floor(totalSecs / 86400);
+          const hours = Math.floor((totalSecs % 86400) / 3600);
+          const mins = Math.floor((totalSecs % 3600) / 60);
+          const secs = totalSecs % 60;
+          const pad2 = function (n) {
+            return String(n).padStart(2, "0");
+          };
+          numNodes.days.textContent = String(days);
+          numNodes.hours.textContent = pad2(hours);
+          numNodes.mins.textContent = pad2(mins);
+          numNodes.secs.textContent = pad2(secs);
+        }
+
+        updateCountdown();
+        setInterval(updateCountdown, 1000);
+        card.appendChild(cdBox);
+      }
+    }
+
     const topBtn = el(
       "button",
       "btn btn-soft",
@@ -2972,11 +3584,12 @@
     renderTimeline(CONFIG.timeline, CONFIG.months);
     renderVideos(CONFIG.videos);
     renderFiveLoves(CONFIG.loves || CONFIG.fiveLoves);
-    renderWishes(CONFIG.wishes);
     renderPuzzle(CONFIG.puzzle);
+    renderWishes(CONFIG.wishes);
     renderClosing(CONFIG.closing);
     initReveal();
     initScrollProgress();
+    initSnowIntro();
     snowField.init();
     confettiField.init();
     hahaStickers.init();

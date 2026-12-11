@@ -17,10 +17,10 @@
   <meta property="og:image:width" content="748">
   <meta property="og:image:height" content="1024">
 
-  <!-- Google Fonts: Playfair Display (tiêu đề cổ điển), Great Vibes (nét viết tay Giáng Sinh), Be Vietnam Pro (nội dung), hỗ trợ đầy đủ tiếng Việt -->
+  <!-- Google Fonts: Playfair Display, Great Vibes, Mali (viết tay lá thư), Be Vietnam Pro -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Great+Vibes&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap&subset=vietnamese" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Great+Vibes&family=Mali:ital,wght@0,400;0,500;0,600;1,400&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap&subset=vietnamese" rel="stylesheet">
 
   <link rel="stylesheet" href="style.css">
 </head>
@@ -65,12 +65,88 @@
   <!-- Thông báo nhỏ dịu nhẹ khi kích hoạt bất ngờ Giáng Sinh -->
   <div id="magic-toast" class="magic-toast" role="status" aria-live="polite" hidden></div>
 
-  <!-- Nút bật/tắt âm thanh Giáng Sinh (mặc định tắt, ông bà bấm để nghe hộp nhạc & chuông bạc) -->
+  <!-- Trình phát YouTube ẩn phục vụ danh sách nhạc nền (chỉ kích hoạt khi chọn bài YouTube) -->
+  <div id="yt-bg-host" class="yt-bg-host" aria-hidden="true">
+    <div id="yt-bg-player"></div>
+  </div>
+
+  <!-- Cửa sổ chọn danh sách nhạc nền & đổi sắc màu Giáng Sinh (tràn màn hình phong cách điện ảnh) -->
+  <div id="playlist-modal" class="playlist-modal" role="dialog" aria-modal="true" aria-labelledby="playlist-modal-title" hidden>
+    <div class="playlist-modal-backdrop" data-playlist-close></div>
+    <div class="playlist-stage">
+      <button type="button" id="playlist-close" class="playlist-close" aria-label="Đóng danh sách nhạc">
+        <span aria-hidden="true">✕</span>
+      </button>
+      <div class="playlist-header">
+        <span class="playlist-ornament" aria-hidden="true">✦ Hộp Nhạc Giáng Sinh ✦</span>
+        <h2 id="playlist-modal-title" class="playlist-title">Chọn giai điệu &amp; sắc màu lễ hội</h2>
+        <p class="playlist-subtitle">Mỗi bản nhạc sẽ khoác lên cả trang web một không gian màu Giáng Sinh riêng biệt</p>
+      </div>
+      <div id="playlist-list" class="playlist-list" role="listbox" aria-label="Danh sách bài hát Giáng Sinh"></div>
+      <div class="playlist-footer">
+        <span id="playlist-now-playing" class="playlist-now-playing">Đang chọn: Nhạc Giáng Sinh Dịu Êm</span>
+        <button type="button" id="playlist-send-toggle" class="playlist-send-toggle" aria-expanded="false">
+          <span aria-hidden="true">♫</span> Gửi 1 bài hát tới bé Ha
+        </button>
+        <form id="playlist-send-form" class="playlist-send-form" hidden>
+          <div class="playlist-send-row">
+            <input type="text" id="song-title-input" class="playlist-input" placeholder="Tên bài hát (vd: Jingle Bells...)" maxlength="70" autocomplete="off">
+            <input type="text" id="song-sender-input" class="playlist-input" placeholder="Người gửi (vd: Cô Út, Ông ngoại...)" maxlength="40" autocomplete="off">
+          </div>
+          <label class="playlist-file-label" for="song-file-input">
+            <span class="playlist-file-icon" aria-hidden="true">♪</span>
+            <span id="song-file-name" class="playlist-file-name">Chọn file âm thanh từ máy (.mp3, .m4a, .wav...)</span>
+            <input type="file" id="song-file-input" class="playlist-file-input" accept="audio/*">
+          </label>
+          <div class="playlist-send-or"><span>hoặc dán link YouTube để cả nhà cùng nghe</span></div>
+          <input type="url" id="song-link-input" class="playlist-input" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
+          <div class="playlist-send-actions">
+            <span id="song-send-status" class="playlist-send-status">Bài gửi sẽ tự có sắc màu Giáng Sinh riêng ✦</span>
+            <button type="submit" id="song-send-submit" class="playlist-send-submit">Gửi tặng Ha</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Thanh chữ chạy ngang gợi ý trải nghiệm (bên trái dưới cùng, ngang nút âm thanh) -->
+  <div class="hint-ticker" aria-label="Gợi ý trải nghiệm trang kỷ niệm">
+    <div class="hint-ticker-viewport">
+      <div class="hint-ticker-track">
+        <div class="hint-ticker-group">
+          <span class="hint-ticker-item"><span class="hint-ticker-star" aria-hidden="true">✦</span> Hãy nhấn đúp vào bất kỳ trên trang web để có hiệu ứng đặc biệt</span>
+          <span class="hint-ticker-item"><span class="hint-ticker-star" aria-hidden="true">✦</span> Hãy nhấn trực tiếp vào xem từng ảnh để đọc tâm sự mỏng của Haha nhé cả nhà iu</span>
+        </div>
+        <div class="hint-ticker-group" aria-hidden="true">
+          <span class="hint-ticker-item"><span class="hint-ticker-star">✦</span> Hãy nhấn đúp vào bất kỳ trên trang web để có hiệu ứng đặc biệt</span>
+          <span class="hint-ticker-item"><span class="hint-ticker-star">✦</span> Hãy nhấn trực tiếp vào xem từng ảnh để đọc tâm sự mỏng của Haha nhé cả nhà iu</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Nút mở danh sách bài hát & đổi chủ đề màu sắc (nằm ngay phía trên nút âm thanh) -->
+  <button type="button" id="playlist-toggle" class="playlist-toggle" aria-haspopup="dialog" aria-expanded="false" aria-label="Chọn bài hát &amp; đổi màu sắc Giáng Sinh" title="Chọn bài hát &amp; đổi màu sắc Giáng Sinh">
+    <span class="playlist-toggle-icon" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 6h10"/>
+        <path d="M3 11h10"/>
+        <path d="M3 16h6"/>
+        <path d="M16 17V8l5-1.5V15"/>
+        <circle cx="14" cy="17.5" r="2"/>
+        <circle cx="19" cy="15.5" r="2"/>
+      </svg>
+    </span>
+    <span class="playlist-theme-dot" id="playlist-theme-dot" aria-hidden="true"></span>
+  </button>
+
+  <!-- Nút bật/tắt âm thanh Giáng Sinh (mặc định tắt, ông bà bấm để nghe nhạc nền & hiệu ứng) -->
   <button type="button" id="sound-toggle" class="sound-toggle" aria-pressed="false" aria-label="Bật âm thanh Giáng Sinh">
     <span class="sound-toggle-icon" aria-hidden="true">
-      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
-        <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M9 18V5l12-2v13"/>
+        <circle cx="6" cy="18" r="3"/>
+        <circle cx="18" cy="16" r="3"/>
       </svg>
     </span>
     <span class="sound-toggle-label">Âm thanh</span>
@@ -106,6 +182,13 @@
   <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Xem ảnh lớn" hidden>
     <div class="lightbox-backdrop" data-lightbox-close></div>
     <div class="lightbox-dialog">
+      <a id="lightbox-download" class="lightbox-download" href="#" download="haha-ky-niem.jpg" aria-label="Tải ảnh này về máy" title="Tải ảnh về máy">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"/>
+          <path d="m7 10 5 5 5-5"/>
+          <path d="M5 21h14"/>
+        </svg>
+      </a>
       <button type="button" class="lightbox-close" id="lightbox-close" aria-label="Đóng ảnh">
         <span aria-hidden="true">✕</span>
       </button>

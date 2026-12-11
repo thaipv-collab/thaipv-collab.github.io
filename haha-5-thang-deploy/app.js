@@ -25,6 +25,28 @@
     return orn;
   }
 
+  function attachBabyBlurBackdrop(containerEl, photoUrl, bgPosition) {
+    if (!containerEl || !photoUrl) return;
+    const clip = el("div", "card-baby-bg-clip");
+    clip.setAttribute("aria-hidden", "true");
+    const bg = el("div", "card-baby-bg");
+    bg.style.backgroundImage = 'url("' + photoUrl + '")';
+    if (bgPosition) bg.style.backgroundPosition = bgPosition;
+    clip.appendChild(bg);
+    containerEl.insertBefore(clip, containerEl.firstChild);
+  }
+
+  function shuffleArray(arr) {
+    const copy = arr.slice();
+    for (let i = copy.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = copy[i];
+      copy[i] = copy[j];
+      copy[j] = tmp;
+    }
+    return copy;
+  }
+
   function createSvgPlaceholderIcon(type) {
     const svgNS = "http://www.w3.org/2000/svg";
     const svg = document.createElementNS(svgNS, "svg");
@@ -119,44 +141,812 @@
   })();
 
   /* --------------------------------------------------------------------------
-     Hệ thống âm thanh Giáng Sinh cao cấp (Web Audio API thuần)
-     - Chuông pha lê / Celesta 4 hòa âm tự nhiên + tiếng búa chạm nhẹ + echo ngân
-     - Chuông xe tuần lộc (Sleigh bells shimmer)
-     - Tiếng cười "Ho! Ho! Ho!" trầm ấm của Ông Già Noel (Formant Synthesis
-       hoặc file assets/audio/santa-laugh.mp3 nếu có)
+     Bảng chủ đề sắc màu Giáng Sinh đa sắc & kịch bản Tuyết 3D theo từng bài hát
+     (Bài 1 giữ nguyên mặc định; mỗi bài có mật độ, tốc độ, màu sắc & hình dạng tuyết riêng)
+     -------------------------------------------------------------------------- */
+  const CHRISTMAS_THEMES = {
+    "nordic-pine": {
+      id: "nordic-pine",
+      name: "Thông xanh & Tuyết trắng",
+      accent: "#1E4635",
+      soft: "#EBF2EE",
+      orb: "linear-gradient(135deg, #1E4635 0%, #C69B4B 100%)",
+      swatches: ["#1E4635", "#8E2933", "#C69B4B"],
+      dot: "#8E2933",
+      snow: {
+        countDesktop: 34,
+        countMobile: 24,
+        speed: 0.78,
+        wind: 0.14,
+        swayAmp: 0.42,
+        shapes: ["soft-dot", "soft-dot", "crystal-6", "star-4"],
+        palette: [
+          [255, 253, 249],
+          [236, 244, 240],
+          [218, 178, 96],
+        ],
+      },
+      fx: {
+        burstGlyphs: ["❄", "✦", "✧", "·", "❅"],
+        burstColors: ["#DFBA70", "#C69B4B", "#FFFFFF", "#1E4635", "#8E2933"],
+        confettiColors: ["#DFBA70", "#C69B4B", "#8E2933", "#B83B47", "#1E4635", "#FFFDF9", "#F3D6D8"],
+        heartFill: "#E53935",
+        heartShade: "#C92A2A",
+        heartHighlight: "#F8A5A5",
+        heartSpark: "#F59F00",
+        stickerRing: "#DFBA70",
+        stickerGlow: "rgba(198, 155, 75, 0.45)",
+        magicToast: "Ho Ho Ho! Chúc Haha ngập tràn yêu thương và tiếng cười ấm áp ✦",
+      },
+    },
+    "velvet-crimson": {
+      id: "velvet-crimson",
+      name: "Nhung đỏ & Ánh kim",
+      accent: "#8B1E2E",
+      soft: "#FAEBEF",
+      orb: "linear-gradient(135deg, #8B1E2E 0%, #D19A3C 100%)",
+      swatches: ["#8B1E2E", "#D19A3C", "#F6D5DB"],
+      dot: "#D19A3C",
+      snow: {
+        countDesktop: 66,
+        countMobile: 46,
+        speed: 1.52,
+        wind: 0.34,
+        swayAmp: 0.86,
+        shapes: ["star-4", "crystal-6", "heart-snow", "soft-dot"],
+        palette: [
+          [255, 244, 242],
+          [244, 200, 108],
+          [238, 148, 166],
+          [255, 224, 152],
+        ],
+      },
+      fx: {
+        burstGlyphs: ["♥", "✦", "★", "❄", "✧"],
+        burstColors: ["#D19A3C", "#8B1E2E", "#F1CB7B", "#F5A3B5", "#FFF4F2"],
+        confettiColors: ["#8B1E2E", "#C93349", "#F1CB7B", "#D19A3C", "#F9CFD7", "#FFF6F4"],
+        heartFill: "#D62849",
+        heartShade: "#9E1632",
+        heartHighlight: "#FFB8C6",
+        heartSpark: "#F6C453",
+        stickerRing: "#F1CB7B",
+        stickerGlow: "rgba(214, 40, 73, 0.42)",
+        magicToast: "Ho Ho Ho! Phép màu Nhung đỏ & Ánh kim rực rỡ gửi tới Haha ♥",
+      },
+    },
+    "frosty-midnight": {
+      id: "frosty-midnight",
+      name: "Đêm đông & Ánh băng",
+      accent: "#1D4468",
+      soft: "#E8F1FA",
+      orb: "linear-gradient(135deg, #1D4468 0%, #7FA5C8 100%)",
+      swatches: ["#1D4468", "#5A5C9E", "#B0D2F0"],
+      dot: "#7FA5C8",
+      snow: {
+        countDesktop: 48,
+        countMobile: 34,
+        speed: 1.05,
+        wind: -0.46,
+        swayAmp: 0.66,
+        shapes: ["crystal-6", "crystal-6", "diamond", "star-4"],
+        palette: [
+          [246, 252, 255],
+          [166, 214, 250],
+          [194, 190, 242],
+          [218, 238, 255],
+        ],
+      },
+      fx: {
+        burstGlyphs: ["❄", "❅", "❆", "✧", "✦"],
+        burstColors: ["#7FA5C8", "#B0D2F0", "#5A5C9E", "#FFFFFF", "#1D4468"],
+        confettiColors: ["#1D4468", "#4B86B8", "#B0D2F0", "#7E82C8", "#E6F4FF", "#FFFFFF"],
+        heartFill: "#4A7EC2",
+        heartShade: "#2A528A",
+        heartHighlight: "#B8DBFF",
+        heartSpark: "#DCEEFF",
+        stickerRing: "#9AC8EE",
+        stickerGlow: "rgba(111, 168, 220, 0.5)",
+        magicToast: "Ho Ho Ho! Phép màu Đêm đông & Ánh băng lấp lánh gửi tới Haha ❄",
+      },
+    },
+    "cozy-cinnamon": {
+      id: "cozy-cinnamon",
+      name: "Lò sưởi & Quế mật ong",
+      accent: "#853F1D",
+      soft: "#F9ECE2",
+      orb: "linear-gradient(135deg, #853F1D 0%, #D48C32 100%)",
+      swatches: ["#853F1D", "#D48C32", "#2A5B40"],
+      dot: "#D48C32",
+      snow: {
+        countDesktop: 56,
+        countMobile: 40,
+        speed: 1.26,
+        wind: 0.22,
+        swayAmp: 0.58,
+        shapes: ["bokeh", "bokeh", "crystal-6", "star-4"],
+        palette: [
+          [255, 246, 226],
+          [244, 186, 94],
+          [232, 146, 86],
+          [255, 226, 168],
+        ],
+      },
+      fx: {
+        burstGlyphs: ["✦", "✶", "★", "❄", "✧"],
+        burstColors: ["#D48C32", "#F0B65E", "#853F1D", "#2A5B40", "#FFF5E0"],
+        confettiColors: ["#D48C32", "#F0B65E", "#853F1D", "#2A5B40", "#E59866", "#FFF5E0"],
+        heartFill: "#D9603B",
+        heartShade: "#A63E1F",
+        heartHighlight: "#FFC2A6",
+        heartSpark: "#F7C45F",
+        stickerRing: "#F0B65E",
+        stickerGlow: "rgba(212, 140, 50, 0.48)",
+        magicToast: "Ho Ho Ho! Ánh lửa Lò sưởi & Quế mật ong ấm áp gửi tới Haha ✦",
+      },
+    },
+    "sugar-plum": {
+      id: "sugar-plum",
+      name: "Mận tím & Sao bạc",
+      accent: "#5D2A66",
+      soft: "#F3E9F5",
+      orb: "linear-gradient(135deg, #5D2A66 0%, #C79D5E 100%)",
+      swatches: ["#5D2A66", "#B54970", "#E6C48B"],
+      dot: "#B54970",
+      snow: {
+        countDesktop: 44,
+        countMobile: 30,
+        speed: 0.96,
+        wind: 0.28,
+        swayAmp: 0.72,
+        shapes: ["star-4", "diamond", "soft-dot", "crystal-6"],
+        palette: [
+          [254, 248, 255],
+          [226, 178, 232],
+          [230, 196, 139],
+          [244, 182, 206],
+        ],
+      },
+      fx: {
+        burstGlyphs: ["✧", "★", "♥", "❄", "✦"],
+        burstColors: ["#B54970", "#E6C48B", "#5D2A66", "#E2B2E8", "#FFFFFF"],
+        confettiColors: ["#5D2A66", "#B54970", "#E6C48B", "#D29CE0", "#FCECF2", "#FFFFFF"],
+        heartFill: "#C44D7D",
+        heartShade: "#8F2D57",
+        heartHighlight: "#F8B8D4",
+        heartSpark: "#E6C48B",
+        stickerRing: "#E6C48B",
+        stickerGlow: "rgba(181, 73, 112, 0.45)",
+        magicToast: "Ho Ho Ho! Phép màu Mận tím & Sao bạc mộng mơ gửi tới Haha ✧",
+      },
+    },
+    "candy-mint": {
+      id: "candy-mint",
+      name: "Kẹo bạc hà & Tuyết hồng",
+      accent: "#1B6458",
+      soft: "#E5F4F0",
+      orb: "linear-gradient(135deg, #1B6458 0%, #BA3348 100%)",
+      swatches: ["#1B6458", "#BA3348", "#EBC47D"],
+      dot: "#BA3348",
+      snow: {
+        countDesktop: 52,
+        countMobile: 36,
+        speed: 1.34,
+        wind: -0.26,
+        swayAmp: 0.75,
+        shapes: ["crystal-6", "soft-dot", "heart-snow", "star-4"],
+        palette: [
+          [247, 255, 252],
+          [156, 224, 208],
+          [242, 162, 178],
+          [235, 196, 125],
+        ],
+      },
+      fx: {
+        burstGlyphs: ["❄", "♥", "✦", "❅", "✧"],
+        burstColors: ["#1B6458", "#BA3348", "#92CBBF", "#EBC47D", "#FFFFFF"],
+        confettiColors: ["#1B6458", "#5BBAA8", "#BA3348", "#F2A2B2", "#EBC47D", "#FFFFFF"],
+        heartFill: "#D93B58",
+        heartShade: "#A3223B",
+        heartHighlight: "#FFB8C8",
+        heartSpark: "#6BC9B7",
+        stickerRing: "#6BC9B7",
+        stickerGlow: "rgba(27, 100, 88, 0.42)",
+        magicToast: "Ho Ho Ho! Phép màu Kẹo bạc hà & Tuyết hồng ngọt ngào gửi tới Haha ❄",
+      },
+    },
+  };
+
+  const CHRISTMAS_THEME_ORDER = [
+    "nordic-pine",
+    "velvet-crimson",
+    "frosty-midnight",
+    "cozy-cinnamon",
+    "sugar-plum",
+    "candy-mint",
+  ];
+
+  function resolveThemeForTrack(track, index) {
+    if (track && track.themeId && CHRISTMAS_THEMES[track.themeId]) {
+      return CHRISTMAS_THEMES[track.themeId];
+    }
+    const autoId = CHRISTMAS_THEME_ORDER[index % CHRISTMAS_THEME_ORDER.length];
+    return CHRISTMAS_THEMES[autoId] || CHRISTMAS_THEMES["nordic-pine"];
+  }
+
+  let activeTheme = CHRISTMAS_THEMES["nordic-pine"];
+
+  function applyChristmasTheme(theme) {
+    const t = theme || CHRISTMAS_THEMES["nordic-pine"];
+    activeTheme = t;
+    if (t.id === "nordic-pine") {
+      document.documentElement.removeAttribute("data-theme");
+    } else {
+      document.documentElement.setAttribute("data-theme", t.id);
+    }
+    const dot = document.getElementById("playlist-theme-dot");
+    if (dot) {
+      dot.style.backgroundColor = t.dot || t.accent;
+    }
+    if (snowField && typeof snowField.setTheme === "function") {
+      snowField.setTheme(t);
+    }
+  }
+
+  /* --------------------------------------------------------------------------
+     Hệ thống âm thanh Giáng Sinh cao cấp (Web Audio API + Danh sách nhạc nền)
+     - Bài đầu tiên luôn ưu tiên mặc định mỗi khi mở web
+     - Hỗ trợ phát cả file MP3 cục bộ lẫn YouTube IFrame Player API
+     - Toàn bộ SFX luôn phát bình thường kể cả khi nhạc nền đang tắt
      -------------------------------------------------------------------------- */
   const festiveAudio = (function createFestiveAudio() {
     let ctx = null;
     let noiseBuffer = null;
     let bgAudio = null;
+    let bgAudioSrc = "";
     let fadeTimer = null;
     let enabled = false;
     let pausedByVideo = false;
     const TARGET_BG_VOLUME = 0.26;
+    const TARGET_YT_VOLUME = 32;
 
-    function getBgAudio() {
+    // Danh sách nhạc & trạng thái YouTube IFrame Player
+    let baseTracks = [];
+    let contributedTracks = [];
+    let tracks = [];
+    let currentTrackIndex = 0;
+    let ytPlayer = null;
+    let ytReady = false;
+    let ytApiRequested = false;
+    let pendingYtId = null;
+    let currentYtId = "";
+    let onPlaylistChange = null;
+    const SONG_SYNC_PREFIX = "__HAHA_SONG__:";
+    const SONG_LOCAL_KEY = "haha_5m_user_songs_meta_v1";
+    const SONG_IDB_NAME = "haha_5m_songs_db";
+    const SONG_IDB_STORE = "audio_files";
+
+    function openSongDb() {
+      return new Promise(function (resolve) {
+        if (!window.indexedDB) {
+          resolve(null);
+          return;
+        }
+        try {
+          const req = window.indexedDB.open(SONG_IDB_NAME, 1);
+          req.onupgradeneeded = function (e) {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(SONG_IDB_STORE)) {
+              db.createObjectStore(SONG_IDB_STORE, { keyPath: "id" });
+            }
+          };
+          req.onsuccess = function (e) { resolve(e.target.result); };
+          req.onerror = function () { resolve(null); };
+        } catch (e) {
+          resolve(null);
+        }
+      });
+    }
+
+    function saveAudioBlobToDb(id, blob) {
+      return openSongDb().then(function (db) {
+        if (!db) return false;
+        return new Promise(function (resolve) {
+          try {
+            const tx = db.transaction(SONG_IDB_STORE, "readwrite");
+            tx.objectStore(SONG_IDB_STORE).put({ id: id, blob: blob });
+            tx.oncomplete = function () { resolve(true); };
+            tx.onerror = function () { resolve(false); };
+          } catch (e) {
+            resolve(false);
+          }
+        });
+      });
+    }
+
+    function getAudioBlobFromDb(id) {
+      return openSongDb().then(function (db) {
+        if (!db) return null;
+        return new Promise(function (resolve) {
+          try {
+            const tx = db.transaction(SONG_IDB_STORE, "readonly");
+            const req = tx.objectStore(SONG_IDB_STORE).get(id);
+            req.onsuccess = function () { resolve(req.result ? req.result.blob : null); };
+            req.onerror = function () { resolve(null); };
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      });
+    }
+
+    function deleteAudioBlobFromDb(id) {
+      return openSongDb().then(function (db) {
+        if (!db) return;
+        try {
+          const tx = db.transaction(SONG_IDB_STORE, "readwrite");
+          tx.objectStore(SONG_IDB_STORE).delete(id);
+        } catch (e) {}
+      });
+    }
+
+    function extractYoutubeId(input) {
+      const str = String(input || "").trim();
+      if (!str) return "";
+      if (/^[a-zA-Z0-9_-]{11}$/.test(str)) return str;
+      const m = str.match(
+        /(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/
+      );
+      return m ? m[1] : "";
+    }
+
+    function getSongApiUrl() {
+      if (typeof CONFIG === "undefined" || !CONFIG.wishes) return "";
+      return String(CONFIG.wishes.commentApiUrl || "").trim();
+    }
+
+    function rebuildTracks() {
+      if (baseTracks.length === 0) {
+        const configured =
+          typeof CONFIG !== "undefined" && Array.isArray(CONFIG.playlist) && CONFIG.playlist.length
+            ? CONFIG.playlist
+            : [
+                {
+                  id: "default-bg",
+                  title: "Nhạc Giáng Sinh Dịu Êm",
+                  artist: "Bản gốc kỷ niệm nhà Haha",
+                  src: "assets/audio/bg-music.mp3",
+                  themeId: "nordic-pine",
+                  isDefault: true,
+                },
+              ];
+        baseTracks = configured.map(function (item, idx) {
+          return {
+            id: item.id || "track-" + (idx + 1),
+            title: item.title || "Bài hát Giáng Sinh " + (idx + 1),
+            artist: item.artist || "Giai điệu Giáng Sinh",
+            src: item.src || "",
+            youtubeId: item.youtubeId || "",
+            theme: resolveThemeForTrack(item, idx),
+            isDefault: Boolean(item.isDefault || idx === 0),
+            isContributed: false,
+          };
+        });
+      }
+      const combined = baseTracks.concat(
+        contributedTracks.map(function (item, cIdx) {
+          const globalIdx = baseTracks.length + cIdx;
+          return {
+            id: item.id,
+            title: item.title,
+            artist: item.sender ? "♥ Gửi bởi " + item.sender : "♥ Gia đình gửi tặng bé Ha",
+            sender: item.sender || "",
+            src: item.src || "",
+            youtubeId: item.youtubeId || "",
+            hasLocalBlob: Boolean(item.hasLocalBlob),
+            isSharedCloud: Boolean(item.isSharedCloud),
+            theme: resolveThemeForTrack(item, globalIdx),
+            isDefault: false,
+            isContributed: true,
+          };
+        })
+      );
+      tracks = combined;
+      if (currentTrackIndex >= tracks.length) {
+        currentTrackIndex = 0;
+      }
+      return tracks;
+    }
+
+    function persistLocalMeta() {
+      try {
+        const meta = contributedTracks
+          .filter(function (t) { return !t.isSharedCloud || t.hasLocalBlob; })
+          .map(function (t) {
+            return {
+              id: t.id,
+              title: t.title,
+              sender: t.sender || "",
+              src: t.hasLocalBlob ? "" : (t.src || ""),
+              youtubeId: t.youtubeId || "",
+              hasLocalBlob: Boolean(t.hasLocalBlob),
+            };
+          });
+        localStorage.setItem(SONG_LOCAL_KEY, JSON.stringify(meta));
+      } catch (e) {}
+    }
+
+    function loadSavedAndCloudSongs() {
+      // 1. Khôi phục bài hát người dùng đã gửi trên thiết bị này (kể cả file âm thanh lưu trong IndexedDB)
+      let localMeta = [];
+      try {
+        const raw = localStorage.getItem(SONG_LOCAL_KEY);
+        if (raw) localMeta = JSON.parse(raw) || [];
+      } catch (e) {}
+
+      const blobJobs = localMeta.map(function (item) {
+        if (item.hasLocalBlob) {
+          return getAudioBlobFromDb(item.id).then(function (blob) {
+            if (!blob) return null;
+            return {
+              id: item.id,
+              title: item.title,
+              sender: item.sender || "",
+              src: URL.createObjectURL(blob),
+              youtubeId: "",
+              hasLocalBlob: true,
+            };
+          });
+        }
+        return Promise.resolve(item);
+      });
+
+      Promise.all(blobJobs).then(function (resolved) {
+        resolved.filter(Boolean).forEach(function (song) {
+          if (!contributedTracks.some(function (t) { return t.id === song.id; })) {
+            contributedTracks.push(song);
+          }
+        });
+        rebuildTracks();
+        if (typeof onPlaylistChange === "function") onPlaylistChange();
+      });
+
+      // 2. Tải danh sách bài hát cả nhà đã gửi chung từ Google Sheets (commentApiUrl)
+      const apiUrl = getSongApiUrl();
+      if (apiUrl && typeof fetch === "function") {
+        fetch(apiUrl)
+          .then(function (res) { return res.json(); })
+          .then(function (rows) {
+            if (!Array.isArray(rows)) return;
+            let addedAny = false;
+            rows.forEach(function (row, idx) {
+              const txt = String(row && row.text ? row.text : "");
+              if (txt.indexOf(SONG_SYNC_PREFIX) !== 0) return;
+              try {
+                const payload = JSON.parse(txt.slice(SONG_SYNC_PREFIX.length));
+                if (!payload || (!payload.youtubeId && !payload.audioUrl)) return;
+                const songId = payload.id || "cloud-song-" + (payload.youtubeId || idx);
+                const exists = contributedTracks.some(function (t) {
+                  return (
+                    t.id === songId ||
+                    (payload.youtubeId && t.youtubeId === payload.youtubeId) ||
+                    (payload.audioUrl && t.src === payload.audioUrl)
+                  );
+                });
+                if (!exists) {
+                  contributedTracks.push({
+                    id: songId,
+                    title: payload.title || "Quà âm nhạc gửi bé Ha",
+                    sender: row.author || payload.sender || "Người thân của Haha",
+                    src: payload.audioUrl || "",
+                    youtubeId: payload.youtubeId || "",
+                    isSharedCloud: true,
+                  });
+                  addedAny = true;
+                }
+              } catch (e) {}
+            });
+            if (addedAny) {
+              rebuildTracks();
+              loadYoutubeApi();
+              if (typeof onPlaylistChange === "function") onPlaylistChange();
+            }
+          })
+          .catch(function () {});
+      }
+    }
+
+    function addContributedSong(options) {
+      const title = String(options.title || "").trim() || "Bài hát tặng bé Ha";
+      const sender = String(options.sender || "").trim() || "Người thân của Haha";
+      const file = options.file || null;
+      const rawLink = String(options.link || "").trim();
+      const apiUrl = getSongApiUrl();
+      const now = new Date();
+      const timeStr =
+        String(now.getHours()).padStart(2, "0") +
+        ":" +
+        String(now.getMinutes()).padStart(2, "0") +
+        " · " +
+        String(now.getDate()).padStart(2, "0") +
+        "/" +
+        String(now.getMonth() + 1).padStart(2, "0");
+
+      if (file) {
+        const songId = "user-file-" + Date.now();
+        const objectUrl = URL.createObjectURL(file);
+        return saveAudioBlobToDb(songId, file).then(function () {
+          const entry = {
+            id: songId,
+            title: title,
+            sender: sender,
+            src: objectUrl,
+            youtubeId: "",
+            hasLocalBlob: true,
+          };
+          contributedTracks.push(entry);
+          persistLocalMeta();
+          rebuildTracks();
+          const newIndex = tracks.length - 1;
+          selectTrack(newIndex);
+
+          // Nếu có API đồng bộ & file gọn (<= 4.5MB), gửi bản mã hóa lên Apps Script để lưu Google Drive cho cả nhà cùng nghe
+          if (apiUrl && typeof fetch === "function" && file.size <= 4.5 * 1024 * 1024) {
+            const reader = new FileReader();
+            reader.onload = function () {
+              const resStr = String(reader.result || "");
+              const base64 = resStr.indexOf(",") !== -1 ? resStr.split(",")[1] : "";
+              if (!base64) return;
+              fetch(apiUrl, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  type: "song_file",
+                  id: songId,
+                  author: sender,
+                  title: title,
+                  fileName: file.name || "song.mp3",
+                  mimeType: file.type || "audio/mpeg",
+                  dataBase64: base64,
+                  time: timeStr,
+                }),
+              }).catch(function () {});
+            };
+            reader.readAsDataURL(file);
+          }
+
+          return { ok: true, index: newIndex, mode: "file" };
+        });
+      }
+
+      if (rawLink) {
+        const ytId = extractYoutubeId(rawLink);
+        const isDirectAudio = /\.(mp3|m4a|wav|ogg|aac)(\?.*)?$/i.test(rawLink) || /^https?:\/\/drive\.google\.com/i.test(rawLink);
+        if (!ytId && !isDirectAudio) {
+          return Promise.resolve({
+            ok: false,
+            error: "Hãy chọn file âm thanh (.mp3, .m4a...) hoặc dán link YouTube hợp lệ nhé!",
+          });
+        }
+        const songId = "user-link-" + Date.now();
+        const entry = {
+          id: songId,
+          title: title,
+          sender: sender,
+          src: ytId ? "" : rawLink,
+          youtubeId: ytId || "",
+          hasLocalBlob: false,
+        };
+        contributedTracks.push(entry);
+        persistLocalMeta();
+        rebuildTracks();
+        loadYoutubeApi();
+        const newIndex = tracks.length - 1;
+        selectTrack(newIndex);
+
+        if (apiUrl && typeof fetch === "function") {
+          const syncPayload = {
+            id: songId,
+            title: title,
+            sender: sender,
+            youtubeId: ytId || "",
+            audioUrl: ytId ? "" : rawLink,
+          };
+          fetch(apiUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              author: sender,
+              text: SONG_SYNC_PREFIX + JSON.stringify(syncPayload),
+              time: timeStr,
+            }),
+          }).catch(function () {});
+        }
+        return Promise.resolve({ ok: true, index: newIndex, mode: "link" });
+      }
+
+      return Promise.resolve({
+        ok: false,
+        error: "Bạn chưa chọn file âm thanh hoặc dán link bài hát nhé!",
+      });
+    }
+
+    function removeContributedSong(songId) {
+      const idxInContrib = contributedTracks.findIndex(function (t) { return t.id === songId; });
+      if (idxInContrib === -1) return;
+      const target = contributedTracks[idxInContrib];
+      const wasCurrent = getCurrentTrack() && getCurrentTrack().id === songId;
+      contributedTracks.splice(idxInContrib, 1);
+      if (target.hasLocalBlob) {
+        deleteAudioBlobFromDb(songId);
+      }
+      persistLocalMeta();
+      rebuildTracks();
+      if (wasCurrent) {
+        selectTrack(0);
+      } else if (typeof onPlaylistChange === "function") {
+        onPlaylistChange();
+      }
+    }
+
+    function getTracks() {
+      if (tracks.length > 0) return tracks;
+      return rebuildTracks();
+    }
+
+    function getCurrentTrack() {
+      const list = getTracks();
+      return list[currentTrackIndex] || list[0];
+    }
+
+    function isYoutubeTrack(track) {
+      return Boolean(track && !track.src && track.youtubeId);
+    }
+
+    function loadYoutubeApi() {
+      if (ytApiRequested) return;
+      const list = getTracks();
+      const hasYt = list.some(function (t) {
+        return Boolean(t.youtubeId);
+      });
+      if (!hasYt) return;
+      ytApiRequested = true;
+
+      const initYtPlayer = function () {
+        if (ytPlayer || !window.YT || !window.YT.Player) return;
+        const hostEl = document.getElementById("yt-bg-player");
+        if (!hostEl) return;
+        const playerVars = {
+          autoplay: 0,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          loop: 1,
+          modestbranding: 1,
+          playsinline: 1,
+          rel: 0,
+        };
+        if (window.location && /^https?:/.test(window.location.protocol)) {
+          playerVars.origin = window.location.origin;
+        }
+        ytPlayer = new window.YT.Player("yt-bg-player", {
+          height: "2",
+          width: "2",
+          playerVars: playerVars,
+          events: {
+            onReady: function () {
+              ytReady = true;
+              try {
+                ytPlayer.setVolume(TARGET_YT_VOLUME);
+              } catch (e) {}
+              if (pendingYtId && enabled && !pausedByVideo) {
+                const idToPlay = pendingYtId;
+                pendingYtId = null;
+                currentYtId = idToPlay;
+                try {
+                  ytPlayer.loadVideoById(idToPlay);
+                  ytPlayer.setVolume(TARGET_YT_VOLUME);
+                  ytPlayer.playVideo();
+                } catch (e) {}
+              }
+            },
+            onStateChange: function (event) {
+              if (
+                window.YT &&
+                event &&
+                event.data === window.YT.PlayerState.ENDED &&
+                enabled &&
+                !pausedByVideo &&
+                isYoutubeTrack(getCurrentTrack())
+              ) {
+                try {
+                  ytPlayer.seekTo(0);
+                  ytPlayer.playVideo();
+                } catch (e) {}
+              }
+            },
+            onError: function () {
+              if (enabled && isYoutubeTrack(getCurrentTrack())) {
+                magicToast.show(
+                  "Trình duyệt đang giới hạn phát nhúng YouTube bài này — bạn vẫn có thể tận hưởng bảng màu Giáng Sinh mới nhé ✦",
+                  4200
+                );
+              }
+            },
+          },
+        });
+      };
+
+      if (window.YT && window.YT.Player) {
+        initYtPlayer();
+        return;
+      }
+
+      const prevReady = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = function () {
+        if (typeof prevReady === "function") prevReady();
+        initYtPlayer();
+      };
+
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      tag.async = true;
+      document.head.appendChild(tag);
+    }
+
+    function stopYoutubeImmediate() {
+      pendingYtId = null;
+      if (ytPlayer && ytReady) {
+        try {
+          ytPlayer.pauseVideo();
+        } catch (e) {}
+      }
+    }
+
+    function getBgAudio(src) {
+      const targetSrc = src || "assets/audio/bg-music.mp3";
       if (!bgAudio) {
-        bgAudio = new Audio("assets/audio/bg-music.mp3");
+        bgAudio = new Audio(targetSrc);
+        bgAudioSrc = targetSrc;
         bgAudio.loop = true;
         bgAudio.preload = "auto";
         bgAudio.volume = 0;
         // Dự phòng cho trình duyệt di động nếu thuộc tính loop không tự phát lại
         bgAudio.addEventListener("ended", function () {
-          if (enabled && !pausedByVideo) {
+          if (enabled && !pausedByVideo && !isYoutubeTrack(getCurrentTrack())) {
             bgAudio.currentTime = 0;
             bgAudio.play().catch(function () {});
           }
         });
+      } else if (bgAudioSrc !== targetSrc) {
+        bgAudio.pause();
+        bgAudio.src = targetSrc;
+        bgAudioSrc = targetSrc;
+        bgAudio.currentTime = 0;
+        bgAudio.load();
       }
       return bgAudio;
     }
 
     function fadeBgVolume(toVolume, durationMs, onDone) {
-      const audio = getBgAudio();
       if (fadeTimer) {
         clearInterval(fadeTimer);
         fadeTimer = null;
       }
+      const track = getCurrentTrack();
+      if (isYoutubeTrack(track)) {
+        if (ytPlayer && ytReady) {
+          const targetYt = Math.max(
+            0,
+            Math.min(100, Math.round((toVolume / TARGET_BG_VOLUME) * TARGET_YT_VOLUME))
+          );
+          try {
+            ytPlayer.setVolume(targetYt);
+          } catch (e) {}
+        }
+        if (typeof onDone === "function") onDone();
+        return;
+      }
+      const audio = getBgAudio(track.src);
       const fromVolume = audio.volume;
       const steps = Math.max(1, Math.round((durationMs || 600) / 30));
       let step = 0;
@@ -174,7 +964,30 @@
 
     function startBgMusic() {
       if (!enabled || pausedByVideo) return;
-      const audio = getBgAudio();
+      const track = getCurrentTrack();
+      if (isYoutubeTrack(track)) {
+        if (bgAudio && !bgAudio.paused) {
+          bgAudio.pause();
+        }
+        loadYoutubeApi();
+        if (ytPlayer && ytReady) {
+          try {
+            if (currentYtId !== track.youtubeId) {
+              currentYtId = track.youtubeId;
+              ytPlayer.loadVideoById(track.youtubeId);
+            } else {
+              ytPlayer.playVideo();
+            }
+            ytPlayer.setVolume(TARGET_YT_VOLUME);
+          } catch (e) {}
+        } else {
+          pendingYtId = track.youtubeId;
+        }
+        return;
+      }
+
+      stopYoutubeImmediate();
+      const audio = getBgAudio(track.src);
       audio.volume = 0.01;
       const p = audio.play();
       if (p && typeof p.then === "function") {
@@ -187,6 +1000,7 @@
     }
 
     function stopBgMusic(immediate) {
+      stopYoutubeImmediate();
       if (!bgAudio) return;
       if (immediate) {
         if (fadeTimer) {
@@ -198,7 +1012,7 @@
         return;
       }
       fadeBgVolume(0, 420, function () {
-        if (bgAudio && (!enabled || pausedByVideo)) {
+        if (bgAudio && (!enabled || pausedByVideo || isYoutubeTrack(getCurrentTrack()))) {
           bgAudio.pause();
         }
       });
@@ -305,10 +1119,9 @@
       osc.stop(start + durationSec + 0.05);
     }
 
-    // Tiếng chuông xe tuần lộc leng keng (Sleigh bells shimmer)
-    function playSleighBells(delaySec, force) {
+    // Tiếng chuông xe tuần lộc leng keng (Sleigh bells shimmer) — luôn phát SFX kể cả khi tắt nhạc nền
+    function playSleighBells(delaySec) {
       if (pausedByVideo) return;
-      if (!enabled && !force) return;
       const audioCtx = ensureContext();
       if (!audioCtx || !noiseBuffer) return;
 
@@ -428,9 +1241,9 @@
       playSleighBells(0.18, true);
     }
 
-    // Tiếng chuông pha lê trong trẻo khi bấm ảnh / nút
+    // Tiếng chuông pha lê trong trẻo khi bấm ảnh / nút / thơm má / xếp ảnh — luôn phát SFX kể cả khi tắt nhạc nền
     function playSparkle() {
-      if (!enabled || pausedByVideo) return;
+      if (pausedByVideo) return;
       playCrystalBell(1318.51, 0.55, 0.038, 0);
       playCrystalBell(1567.98, 0.62, 0.032, 0.055);
       playCrystalBell(2093.0, 0.72, 0.024, 0.11);
@@ -523,7 +1336,7 @@
 
     function playGiftTension() {
       if (pausedByVideo) return;
-      if (enabled && bgAudio && !bgAudio.paused) {
+      if (enabled && !pausedByVideo) {
         fadeBgVolume(0.06, 200);
       }
       try {
@@ -546,23 +1359,21 @@
       }
     }
 
-    // Chùm chuông lễ hội tưng bừng khi cuộn tới Ngày tròn 5 tháng
-    function playCelebrationFanfare(force) {
+    // Chùm chuông lễ hội tưng bừng — luôn phát SFX kể cả khi tắt nhạc nền
+    function playCelebrationFanfare() {
       if (pausedByVideo) return;
-      if (!enabled && !force) return;
       const fanfare = [587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0];
       fanfare.forEach(function (f, i) {
         playCrystalBell(f, 0.85, 0.042, i * 0.075);
       });
-      playSleighBells(0.12, force);
+      playSleighBells(0.12);
     }
 
-    // Phát tiếng cười Ông Già Noel thật (assets/audio/santa-laugh.mp3) với âm lượng cân bằng dịu tai
+    // Phát tiếng cười Ông Già Noel thật (assets/audio/santa-laugh.mp3) — luôn phát SFX kể cả khi tắt nhạc nền
     let currentSantaAudio = null;
 
-    function playSantaMagic(force) {
+    function playSantaMagic() {
       if (pausedByVideo) return;
-      if (!enabled && !force) return;
       try {
         if (currentSantaAudio) {
           currentSantaAudio.pause();
@@ -577,7 +1388,7 @@
           fellBack = true;
           playSynthesizedSantaLaugh();
         };
-        if (enabled && bgAudio && !bgAudio.paused) {
+        if (enabled && !pausedByVideo) {
           fadeBgVolume(0.12, 180);
           const restoreBg = function () {
             if (enabled && !pausedByVideo) {
@@ -610,7 +1421,7 @@
         currentHahaAudio.pause();
         currentHahaAudio.currentTime = 0;
         notify(false);
-        if (enabled && bgAudio && !bgAudio.paused) {
+        if (enabled && !pausedByVideo) {
           fadeBgVolume(TARGET_BG_VOLUME, 500);
         }
         return;
@@ -627,7 +1438,7 @@
           if (endedOrFailed) return;
           endedOrFailed = true;
           notify(false);
-          if (enabled && bgAudio && !bgAudio.paused) {
+          if (enabled && !pausedByVideo) {
             fadeBgVolume(TARGET_BG_VOLUME, 600);
           }
           if (isError) {
@@ -639,7 +1450,7 @@
           }
         };
 
-        if (enabled && bgAudio && !bgAudio.paused) {
+        if (enabled && !pausedByVideo) {
           fadeBgVolume(0.08, 180);
         }
         notify(true);
@@ -666,6 +1477,7 @@
       const btn = document.getElementById("sound-toggle");
       if (!btn) return;
       btn.classList.toggle("is-playing", enabled);
+      document.body.classList.toggle("sound-is-playing", enabled);
       btn.setAttribute("aria-pressed", enabled ? "true" : "false");
       btn.setAttribute(
         "aria-label",
@@ -682,14 +1494,48 @@
       syncButton();
       if (enabled) {
         ensureContext();
-        playSleighBells(0, true);
+        playSleighBells(0);
         if (!pausedByVideo) {
           startBgMusic();
         }
-        magicToast.show("Đã bật nhạc nền Giáng Sinh dịu nhẹ ✦", 2400);
+        const cur = getCurrentTrack();
+        magicToast.show("♫ Đang phát: " + cur.title + " ✦", 2600);
       } else {
         stopBgMusic(false);
       }
+      if (typeof onPlaylistChange === "function") onPlaylistChange();
+    }
+
+    function selectTrack(index) {
+      const list = getTracks();
+      if (index < 0 || index >= list.length) return;
+      const changed = currentTrackIndex !== index;
+      currentTrackIndex = index;
+      const track = list[currentTrackIndex];
+      applyChristmasTheme(track.theme);
+      ensureContext();
+      playSparkle();
+      if (snowField && typeof snowField.flurry === "function") {
+        snowField.flurry(2800, 32);
+      }
+      enabled = true;
+      syncButton();
+      if (changed) {
+        if (bgAudio && !bgAudio.paused) bgAudio.pause();
+        if (isYoutubeTrack(track)) {
+          currentYtId = "";
+        } else {
+          stopYoutubeImmediate();
+        }
+      }
+      if (!pausedByVideo) {
+        startBgMusic();
+      }
+      if (typeof onPlaylistChange === "function") onPlaylistChange();
+      magicToast.show(
+        "♫ " + track.title + " · Sắc màu " + track.theme.name + " ✦",
+        3200
+      );
     }
 
     function enableIfNeeded() {
@@ -700,6 +1546,7 @@
       if (!pausedByVideo) {
         startBgMusic();
       }
+      if (typeof onPlaylistChange === "function") onPlaylistChange();
     }
 
     function pauseForVideo() {
@@ -716,13 +1563,28 @@
 
     function init() {
       const btn = document.getElementById("sound-toggle");
-      if (!btn) return;
-      btn.addEventListener("click", toggle);
+      if (btn) {
+        btn.addEventListener("click", toggle);
+      }
+      // Luôn ưu tiên bài đầu tiên (index 0) & chủ đề mặc định khi mở trang
+      currentTrackIndex = 0;
+      const first = getCurrentTrack();
+      applyChristmasTheme(first.theme);
       syncButton();
+      loadYoutubeApi();
+      loadSavedAndCloudSongs();
     }
 
     return {
       init: init,
+      getTracks: getTracks,
+      getCurrentIndex: function () { return currentTrackIndex; },
+      getCurrentTrack: getCurrentTrack,
+      isPlaying: function () { return enabled; },
+      selectTrack: selectTrack,
+      addContributedSong: addContributedSong,
+      removeContributedSong: removeContributedSong,
+      setOnPlaylistChange: function (fn) { onPlaylistChange = fn; },
       enableIfNeeded: enableIfNeeded,
       playSparkle: playSparkle,
       playMagicUnroll: playMagicUnroll,
@@ -737,7 +1599,8 @@
   })();
 
   /* --------------------------------------------------------------------------
-     Hiệu ứng tuyết & sao vàng lấp lánh trên Canvas
+     Hệ thống Tuyết 3D chiều sâu (xa nhỏ chậm — gần to nhanh) đa sắc & đa hình
+     tự biến hóa mật độ, tốc độ, màu sắc và kiểu bông tuyết theo từng bài hát!
      -------------------------------------------------------------------------- */
   const snowField = (function createSnowField() {
     let canvas = null;
@@ -748,6 +1611,16 @@
     let extraFlakes = [];
     let flurryUntil = 0;
     let rafId = null;
+
+    let profile = CHRISTMAS_THEMES["nordic-pine"].snow;
+
+    function getTargetCount() {
+      return width < 640 ? (profile.countMobile || 24) : (profile.countDesktop || 36);
+    }
+
+    function pickFrom(arr) {
+      return arr[Math.floor(Math.random() * arr.length)];
+    }
 
     function resize() {
       if (!canvas) return;
@@ -760,85 +1633,215 @@
     }
 
     function makeFlake(randomY, isSparkleBoost) {
-      const isGold = isSparkleBoost ? Math.random() < 0.62 : Math.random() < 0.36;
+      // Nguyên lý xa gần 3D: z từ 0.18 (rất xa, nhỏ, rơi chậm) -> 1.0 (gần, to, rơi nhanh, sắc nét)
+      const zRaw = isSparkleBoost ? 0.48 + Math.random() * 0.52 : Math.pow(Math.random(), 1.25);
+      const z = 0.18 + zRaw * 0.82;
+      const shape = isSparkleBoost
+        ? pickFrom(["star-4", "crystal-6", pickFrom(profile.shapes)])
+        : pickFrom(profile.shapes);
+      const rgb = pickFrom(profile.palette);
+      const baseR = shape === "bokeh" ? 2.4 + z * z * 8.5 : 1.3 + z * z * 5.6;
+      const speedMul = profile.speed || 1;
+      const baseSpeedY = (0.22 + z * z * 1.18) * speedMul * (isSparkleBoost ? 1.55 : 1);
+
       return {
         x: Math.random() * width,
-        y: randomY ? Math.random() * height : -12 - Math.random() * 60,
-        r: isSparkleBoost ? 2.2 + Math.random() * 3.4 : 1.5 + Math.random() * 2.7,
-        speedY: isSparkleBoost ? 1.1 + Math.random() * 1.4 : 0.28 + Math.random() * 0.56,
-        drift: (Math.random() - 0.5) * (isSparkleBoost ? 0.9 : 0.35),
+        y: randomY ? Math.random() * height : -18 - Math.random() * 80,
+        z: z,
+        r: isSparkleBoost ? baseR * 1.18 : baseR,
+        speedY: baseSpeedY,
+        windFactor: 0.25 + z * 0.95,
+        swayFactor: 0.22 + z * 0.88,
         phase: Math.random() * Math.PI * 2,
-        alpha: isSparkleBoost ? 0.65 + Math.random() * 0.35 : isGold ? 0.28 + Math.random() * 0.32 : 0.44 + Math.random() * 0.42,
-        isGold: isGold,
-        isStar: isSparkleBoost && Math.random() < 0.45,
-        life: isSparkleBoost ? 1 : 999,
+        phaseSpeed: 0.008 + z * 0.016,
+        rot: Math.random() * Math.PI * 2,
+        rotSpeed: (Math.random() - 0.5) * (0.01 + z * 0.024),
+        alpha: isSparkleBoost ? 0.62 + z * 0.34 : 0.24 + z * 0.66,
+        shape: shape,
+        rgb: rgb,
       };
     }
 
-    function drawStar(x, y, r, color) {
+    function setTheme(theme) {
+      if (!theme || !theme.snow) return;
+      profile = theme.snow;
+      if (!width) return;
+
+      // Cập nhật màu, kiểu dáng & tốc độ của các bông tuyết đang rơi một cách mượt mà
+      const target = getTargetCount();
+      for (let i = 0; i < flakes.length; i += 1) {
+        const f = flakes[i];
+        f.rgb = pickFrom(profile.palette);
+        f.shape = pickFrom(profile.shapes);
+        f.speedY = (0.22 + f.z * f.z * 1.18) * (profile.speed || 1);
+        f.r = f.shape === "bokeh" ? 2.4 + f.z * f.z * 8.5 : 1.3 + f.z * f.z * 5.6;
+      }
+      while (flakes.length < target) {
+        flakes.push(makeFlake(true, false));
+      }
+      if (flakes.length > target) {
+        flakes.length = target;
+      }
+      // Sắp xếp từ xa tới gần để lớp gần luôn vẽ đè tự nhiên (3D Painter's Algorithm)
+      flakes.sort(function (a, b) { return a.z - b.z; });
+    }
+
+    function drawCrystal6(x, y, r, rot, color) {
       ctx.save();
       ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(0.85, r * 0.2);
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      for (let i = 0; i < 6; i += 1) {
+        const a = (i * Math.PI) / 3;
+        const cos = Math.cos(a);
+        const sin = Math.sin(a);
+        ctx.moveTo(0, 0);
+        ctx.lineTo(cos * r * 1.45, sin * r * 1.45);
+        // Nhánh tinh thể nhỏ hình chữ V khi bông tuyết đủ gần (3D chi tiết)
+        if (r > 2.6) {
+          const bx = cos * r * 0.85;
+          const by = sin * r * 0.85;
+          const bLen = r * 0.42;
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(a + 0.6) * bLen, by + Math.sin(a + 0.6) * bLen);
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + Math.cos(a - 0.6) * bLen, by + Math.sin(a - 0.6) * bLen);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawStar(x, y, r, rot, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
       ctx.fillStyle = color;
       ctx.beginPath();
       for (let i = 0; i < 4; i += 1) {
         const a = (i * Math.PI) / 2;
-        ctx.lineTo(Math.cos(a) * r * 1.9, Math.sin(a) * r * 1.9);
-        ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.55, Math.sin(a + Math.PI / 4) * r * 0.55);
+        ctx.lineTo(Math.cos(a) * r * 1.75, Math.sin(a) * r * 1.75);
+        ctx.lineTo(Math.cos(a + Math.PI / 4) * r * 0.45, Math.sin(a + Math.PI / 4) * r * 0.45);
       }
       ctx.closePath();
       ctx.fill();
       ctx.restore();
     }
 
+    function drawDiamond(x, y, r, rot, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.55);
+      ctx.lineTo(r * 0.9, 0);
+      ctx.lineTo(0, r * 1.55);
+      ctx.lineTo(-r * 0.9, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawHeartSnow(x, y, r, rot, color) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot * 0.35);
+      const s = r * 1.15;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.45);
+      ctx.bezierCurveTo(-s * 1.1, -s * 0.3, -s * 0.65, -s * 1.15, 0, -s * 0.42);
+      ctx.bezierCurveTo(s * 0.65, -s * 1.15, s * 1.1, -s * 0.3, 0, s * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawBokeh(x, y, r, rgb, alpha) {
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, r * 1.45);
+      grad.addColorStop(0, "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", " + (alpha * 0.85).toFixed(2) + ")");
+      grad.addColorStop(0.55, "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", " + (alpha * 0.38).toFixed(2) + ")");
+      grad.addColorStop(1, "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", 0)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    function drawParticle(p, alpha) {
+      const rgb = p.rgb;
+      const color = "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", " + alpha.toFixed(2) + ")";
+
+      // Bông tuyết lớp gần (z > 0.78) có ánh hào quang mềm tạo chiều sâu 3D
+      if (p.z > 0.78 && p.shape !== "bokeh") {
+        ctx.save();
+        ctx.shadowColor = "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", 0.55)";
+        ctx.shadowBlur = 7;
+      }
+
+      if (p.shape === "crystal-6") {
+        drawCrystal6(p.x, p.y, p.r, p.rot, color);
+      } else if (p.shape === "star-4") {
+        drawStar(p.x, p.y, p.r, p.rot, color);
+      } else if (p.shape === "diamond") {
+        drawDiamond(p.x, p.y, p.r, p.rot, color);
+      } else if (p.shape === "heart-snow") {
+        drawHeartSnow(p.x, p.y, p.r, p.rot, color);
+      } else if (p.shape === "bokeh") {
+        drawBokeh(p.x, p.y, p.r, rgb, alpha);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fillStyle = color;
+        ctx.fill();
+      }
+
+      if (p.z > 0.78 && p.shape !== "bokeh") {
+        ctx.restore();
+      }
+    }
+
     function draw() {
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
       const now = Date.now();
-      const boost = now < flurryUntil ? 2.1 : 1;
+      const boost = now < flurryUntil ? 1.85 : 1;
+      const wind = profile.wind || 0;
+      const swayAmp = profile.swayAmp || 0.45;
 
       for (let i = 0; i < flakes.length; i += 1) {
         const f = flakes[i];
-        f.phase += 0.014 * boost;
+        f.phase += f.phaseSpeed * boost;
+        f.rot += f.rotSpeed * boost;
         f.y += f.speedY * boost;
-        f.x += f.drift + Math.sin(f.phase) * 0.35;
+        f.x += wind * f.windFactor + Math.sin(f.phase) * swayAmp * f.swayFactor;
 
-        if (f.y > height + 12) {
+        if (f.y > height + 22) {
           flakes[i] = makeFlake(false, false);
           continue;
         }
-        if (f.x < -12) f.x = width + 10;
-        if (f.x > width + 12) f.x = -10;
+        if (f.x < -22) f.x = width + 18;
+        if (f.x > width + 22) f.x = -18;
 
-        ctx.beginPath();
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-        ctx.fillStyle = f.isGold
-          ? "rgba(218, 178, 96, " + f.alpha.toFixed(2) + ")"
-          : "rgba(255, 253, 249, " + f.alpha.toFixed(2) + ")";
-        ctx.fill();
+        const shimmer = f.shape === "star-4" ? 0.65 + 0.35 * Math.sin(f.phase * 2.4) : 1;
+        drawParticle(f, Math.max(0.08, f.alpha * shimmer));
       }
 
-      // Tuyết lấp lánh tăng cường khi mừng Ngày tròn 5 tháng / Phép màu Giáng Sinh
+      // Tuyết lấp lánh tăng cường khi đổi bài / mừng Ngày tròn 5 tháng / Phép màu Giáng Sinh
       for (let j = extraFlakes.length - 1; j >= 0; j -= 1) {
         const s = extraFlakes[j];
         s.phase += 0.04;
+        s.rot += s.rotSpeed * 1.6;
         s.y += s.speedY;
-        s.x += s.drift + Math.sin(s.phase) * 0.9;
+        s.x += wind * s.windFactor + Math.sin(s.phase) * (swayAmp * 1.3);
         const twinkle = 0.55 + 0.45 * Math.sin(s.phase * 2.5);
-        const alpha = Math.max(0, s.alpha * twinkle);
-        const color = s.isGold
-          ? "rgba(235, 198, 112, " + alpha.toFixed(2) + ")"
-          : "rgba(255, 253, 249, " + alpha.toFixed(2) + ")";
+        drawParticle(s, Math.max(0, s.alpha * twinkle));
 
-        if (s.isStar) {
-          drawStar(s.x, s.y, s.r, color);
-        } else {
-          ctx.beginPath();
-          ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
-          ctx.fillStyle = color;
-          ctx.fill();
-        }
-
-        if (s.y > height + 20) {
+        if (s.y > height + 28) {
           extraFlakes.splice(j, 1);
         }
       }
@@ -863,17 +1866,18 @@
       if (!ctx) return;
 
       resize();
-      const count = width < 640 ? 24 : 36;
+      const count = getTargetCount();
       flakes = [];
       for (let i = 0; i < count; i += 1) {
         flakes.push(makeFlake(true, false));
       }
+      flakes.sort(function (a, b) { return a.z - b.z; });
 
       window.addEventListener("resize", resize, { passive: true });
       if (!rafId) draw();
     }
 
-    return { init: init, flurry: flurry };
+    return { init: init, flurry: flurry, setTheme: setTheme };
   })();
 
   /* --------------------------------------------------------------------------
@@ -887,15 +1891,22 @@
     let pieces = [];
     let rafId = null;
 
-    const palette = [
-      "#DFBA70", // Vàng champagne
-      "#C69B4B", // Vàng đồng ép kim
-      "#8E2933", // Đỏ rượu vang
-      "#B83B47", // Đỏ tầm gửi
-      "#1E4635", // Xanh thông rừng
-      "#FFFDF9", // Trắng tuyết
-      "#F3D6D8", // Hồng ánh kim
+    const defaultPalette = [
+      "#DFBA70",
+      "#C69B4B",
+      "#8E2933",
+      "#B83B47",
+      "#1E4635",
+      "#FFFDF9",
+      "#F3D6D8",
     ];
+
+    function getActiveConfettiPalette() {
+      if (activeTheme && activeTheme.fx && Array.isArray(activeTheme.fx.confettiColors)) {
+        return activeTheme.fx.confettiColors;
+      }
+      return defaultPalette;
+    }
 
     function resize() {
       if (!canvas) return;
@@ -908,6 +1919,7 @@
     }
 
     function spawnCannon(originX, originY, angleDeg, spreadDeg, count) {
+      const activeColors = getActiveConfettiPalette();
       for (let i = 0; i < count; i += 1) {
         const angle =
           ((angleDeg + (Math.random() - 0.5) * spreadDeg) * Math.PI) / 180;
@@ -921,7 +1933,7 @@
           vy: Math.sin(angle) * speed,
           w: (isRibbon ? 5 + Math.random() * 5 : 6 + Math.random() * 5) * sizeScale,
           h: (isRibbon ? 10 + Math.random() * 9 : 6 + Math.random() * 5) * sizeScale,
-          color: palette[Math.floor(Math.random() * palette.length)],
+          color: activeColors[Math.floor(Math.random() * activeColors.length)],
           rot: Math.random() * Math.PI * 2,
           vRot: (Math.random() - 0.5) * 0.26,
           tilt: Math.random() * Math.PI * 2,
@@ -1044,8 +2056,9 @@
     const layer = document.getElementById("fx-layer");
     if (!layer) return;
 
-    const glyphs = ["❄", "✦", "✧", "·", "❅"];
-    const colors = ["#DFBA70", "#C69B4B", "#FFFFFF", "#E8D5A8", "#8E2933"];
+    const fx = (activeTheme && activeTheme.fx) || CHRISTMAS_THEMES["nordic-pine"].fx;
+    const glyphs = fx.burstGlyphs || ["❄", "✦", "✧", "·", "❅"];
+    const colors = fx.burstColors || ["#DFBA70", "#C69B4B", "#FFFFFF", "#E8D5A8", "#8E2933"];
     const total = count || 16;
 
     for (let i = 0; i < total; i += 1) {
@@ -1145,16 +2158,17 @@
     const layer = document.getElementById("fx-layer");
     if (!layer) return;
 
-    // SVG trái tim đỏ mọng có vệt sáng hồng phấn & 4 ngôi sao vàng cam lấp lánh (theo mẫu heart-with-sparks)
+    // SVG trái tim lấp lánh tự đổi tông màu đồng bộ theo bài hát / chủ đề đang phát
+    const fx = (activeTheme && activeTheme.fx) || CHRISTMAS_THEMES["nordic-pine"].fx;
     const heartSvg =
       '<svg viewBox="0 0 120 112" width="100%" height="100%" fill="none" aria-hidden="true">' +
-      '<path d="M60 98 C56 96 14 70 14 40 C14 23 27 12 42 12 C51 12 57 17 60 25 C63 17 69 12 78 12 C93 12 106 23 106 40 C106 70 64 96 60 98 Z" fill="#E53935"/>' +
-      '<path d="M78 12 C93 12 106 23 106 40 C106 70 64 96 60 98 C58 97 38 84 26 68 C44 78 68 75 81 55 C90 41 85 21 74 13 C75.3 12.4 76.6 12 78 12 Z" fill="#C92A2A"/>' +
-      '<path d="M25 46 C23 33 30 22 41 21 C47 20.5 51 24.5 49 28.5 C47.5 31.5 42 29.5 37 31.5 C31 34 28 41 27.5 46.5 C27.2 49 25.3 48.5 25 46 Z" fill="#F8A5A5"/>' +
-      '<path d="M14 14 L15.8 18.2 L20 20 L15.8 21.8 L14 26 L12.2 21.8 L8 20 L12.2 18.2 Z" fill="#F59F00"/>' +
-      '<path d="M104 8 L106.2 13.8 L112 16 L106.2 18.2 L104 24 L101.8 18.2 L96 16 L101.8 13.8 Z" fill="#F59F00"/>' +
-      '<path d="M111 26 L112.4 29.6 L116 31 L112.4 32.4 L111 36 L109.6 32.4 L106 31 L109.6 29.6 Z" fill="#F59F00"/>' +
-      '<path d="M22 92 L23.6 96.4 L28 98 L23.6 99.6 L22 104 L20.4 99.6 L16 98 L20.4 96.4 Z" fill="#F59F00"/>' +
+      '<path d="M60 98 C56 96 14 70 14 40 C14 23 27 12 42 12 C51 12 57 17 60 25 C63 17 69 12 78 12 C93 12 106 23 106 40 C106 70 64 96 60 98 Z" fill="' + (fx.heartFill || "#E53935") + '"/>' +
+      '<path d="M78 12 C93 12 106 23 106 40 C106 70 64 96 60 98 C58 97 38 84 26 68 C44 78 68 75 81 55 C90 41 85 21 74 13 C75.3 12.4 76.6 12 78 12 Z" fill="' + (fx.heartShade || "#C92A2A") + '"/>' +
+      '<path d="M25 46 C23 33 30 22 41 21 C47 20.5 51 24.5 49 28.5 C47.5 31.5 42 29.5 37 31.5 C31 34 28 41 27.5 46.5 C27.2 49 25.3 48.5 25 46 Z" fill="' + (fx.heartHighlight || "#F8A5A5") + '"/>' +
+      '<path d="M14 14 L15.8 18.2 L20 20 L15.8 21.8 L14 26 L12.2 21.8 L8 20 L12.2 18.2 Z" fill="' + (fx.heartSpark || "#F59F00") + '"/>' +
+      '<path d="M104 8 L106.2 13.8 L112 16 L106.2 18.2 L104 24 L101.8 18.2 L96 16 L101.8 13.8 Z" fill="' + (fx.heartSpark || "#F59F00") + '"/>' +
+      '<path d="M111 26 L112.4 29.6 L116 31 L112.4 32.4 L111 36 L109.6 32.4 L106 31 L109.6 29.6 Z" fill="' + (fx.heartSpark || "#F59F00") + '"/>' +
+      '<path d="M22 92 L23.6 96.4 L28 98 L23.6 99.6 L22 104 L20.4 99.6 L16 98 L20.4 96.4 Z" fill="' + (fx.heartSpark || "#F59F00") + '"/>' +
       "</svg>";
 
     for (let i = 0; i < 9; i += 1) {
@@ -1237,10 +2251,18 @@
         });
       }
       if (CONFIG.baby && CONFIG.baby.coverPhoto) {
-        sources.push(CONFIG.baby.coverPhoto);
+        if (sources.indexOf(CONFIG.baby.coverPhoto) === -1) {
+          sources.push(CONFIG.baby.coverPhoto);
+        }
       }
+      if (CONFIG.baby && CONFIG.baby.heroBgPhoto) {
+        if (sources.indexOf(CONFIG.baby.heroBgPhoto) === -1) {
+          sources.push(CONFIG.baby.heroBgPhoto);
+        }
+      }
+      const randomized = shuffleArray(sources);
 
-      sources.forEach(function (src) {
+      randomized.forEach(function (src) {
         const img = new Image();
         img.decoding = "async";
         img.onload = function () {
@@ -1270,15 +2292,20 @@
       const layer = document.getElementById("fx-layer");
       if (!layer) return;
 
+      const fx = (activeTheme && activeTheme.fx) || CHRISTMAS_THEMES["nordic-pine"].fx;
       const total = count || 4;
       for (let i = 0; i < total; i += 1) {
         const src = urls[(cursor + i) % urls.length];
         const node = document.createElement("span");
         node.className = "fx-haha-sticker";
-        // Kích thước sticker đa dạng từ nhỏ xinh (40px) đến to nổi bật (68px)
+        // Kích thước sticker đa dạng từ nhỏ xinh (40px) đến to nổi bật (68px), đổi màu viền & hào quang theo bài hát
         const size = i === 0 ? 58 + Math.random() * 12 : 38 + Math.random() * 20;
         node.style.width = size.toFixed(0) + "px";
         node.style.height = size.toFixed(0) + "px";
+        if (fx.stickerRing) {
+          node.style.borderColor = fx.stickerRing;
+          node.style.boxShadow = "0 6px 18px " + (fx.stickerGlow || "rgba(0,0,0,0.22)") + ", 0 0 12px " + (fx.stickerGlow || "rgba(223,186,112,0.4)");
+        }
         node.style.opacity = "0";
         node.style.transform =
           "translate3d(" +
@@ -1405,12 +2432,17 @@
   function triggerChristmasMagic(x, y) {
     const cx = typeof x === "number" ? x : window.innerWidth / 2;
     const cy = typeof y === "number" ? y : window.innerHeight / 3;
+    const fx = (activeTheme && activeTheme.fx) || CHRISTMAS_THEMES["nordic-pine"].fx;
     spawnSnowBurst(cx, cy, 24);
     confettiField.launchAt(cx, cy, 28);
+    hahaStickers.spawnBurst(cx, cy, 3);
     snowField.flurry(3500, 38);
     // Phát ngay tiếng cười "Ho! Ho! Ho!" của Ông Già Noel khi người dùng chủ động kích hoạt
-    festiveAudio.playSantaMagic(true);
-    magicToast.show("Ho Ho Ho! Chúc Haha mùa Giáng Sinh đầu tiên thật ấm áp ✦", 3600);
+    festiveAudio.playSantaMagic();
+    magicToast.show(
+      fx.magicToast || "Ho Ho Ho! Chúc Haha ngập tràn yêu thương và tiếng cười ấm áp ✦",
+      3600
+    );
   }
 
   function triggerFiveMonthsCelebration(forceSound) {
@@ -1495,7 +2527,7 @@
      -------------------------------------------------------------------------- */
   function initGlobalDoubleClickMagic() {
     const excludedSelector =
-      "img, button, a, video, input, textarea, select, .polaroid-card, .hero-photo-box, .closing-photo-wrap, .lightbox, .sound-toggle, .puzzle-board, .puzzle-tile, .gift-cinema, .comment-box, .carousel-controls, .chapter-contribute, .snow-intro";
+      "img, button, a, video, input, textarea, select, .polaroid-card, .hero-photo-box, .closing-photo-wrap, .lightbox, .sound-toggle, .playlist-toggle, .playlist-modal, .puzzle-board, .puzzle-tile, .gift-cinema, .comment-box, .carousel-controls, .chapter-contribute, .snow-intro";
 
     let lastTriggerAt = 0;
     let lastClickTime = 0;
@@ -1598,6 +2630,7 @@
     const counterEl = document.getElementById("lightbox-counter");
     const speechBox = document.getElementById("lightbox-speech");
     const speechText = document.getElementById("lightbox-speech-text");
+    const downloadBtn = document.getElementById("lightbox-download");
     const closeBtn = document.getElementById("lightbox-close");
     const prevBtn = document.getElementById("lightbox-prev");
     const nextBtn = document.getElementById("lightbox-next");
@@ -1658,9 +2691,21 @@
         speechBox.style.animation = "";
       }
 
-      const hideNav = items.length <= 1;
-      prevBtn.hidden = hideNav;
-      nextBtn.hidden = hideNav;
+      if (downloadBtn) {
+        downloadBtn.href = item.src;
+        const cleanName = "haha-ky-niem-" + (currentIndex + 1) + ".jpg";
+        downloadBtn.setAttribute("download", cleanName);
+      }
+
+      prevBtn.hidden = items.length <= 1 || currentIndex <= 0;
+      nextBtn.hidden = items.length <= 1 || currentIndex >= items.length - 1;
+    }
+
+    if (downloadBtn) {
+      downloadBtn.addEventListener("click", function () {
+        festiveAudio.playSparkle();
+        magicToast.show("Đang tải ảnh kỷ niệm của Haha về máy... ✦", 2400);
+      });
     }
 
     function open(galleryItems, startIndex, triggerEl) {
@@ -1687,7 +2732,9 @@
 
     function step(delta) {
       if (items.length <= 1) return;
-      currentIndex = (currentIndex + delta + items.length) % items.length;
+      const nextIdx = currentIndex + delta;
+      if (nextIdx < 0 || nextIdx >= items.length) return;
+      currentIndex = nextIdx;
       updateView();
       festiveAudio.playSparkle();
     }
@@ -1761,7 +2808,7 @@
     return { open: open, close: close };
   })();
 
-  function computeDaysTogether(birthDateStr) {
+  function parseBirthDate(birthDateStr) {
     if (!birthDateStr) return null;
     const parts = String(birthDateStr).trim().split(/[\/.-]/);
     if (parts.length !== 3) return null;
@@ -1769,11 +2816,113 @@
     const month = parseInt(parts[1], 10);
     const year = parseInt(parts[2], 10);
     if (!day || !month || !year) return null;
-    const birth = new Date(year, month - 1, day);
+    return { day: day, month: month, year: year };
+  }
+
+  function formatDateDots(d) {
+    return (
+      String(d.getDate()).padStart(2, "0") +
+      "." +
+      String(d.getMonth() + 1).padStart(2, "0") +
+      "." +
+      d.getFullYear()
+    );
+  }
+
+  function getSeasonKicker(now, birthYear) {
+    const m = now.getMonth() + 1;
+    const d = now.getDate();
+    const y = now.getFullYear();
+    if (m === 12 && d <= 26) {
+      return y === birthYear
+        ? "✦ Mùa Giáng Sinh đầu tiên của con ✦"
+        : "✦ Mùa Giáng Sinh an lành bên con ✦";
+    }
+    if ((m === 12 && d >= 27) || (m === 1 && d <= 5)) {
+      return "✦ Chào đón Năm Mới rực rỡ bên con ✦";
+    }
+    if ((m === 1 && d >= 6) || (m === 2 && d <= 22)) {
+      return "✦ Mùa Xuân ấm áp bên gia đình nhỏ ✦";
+    }
+    if (m === 3 || m === 4) {
+      return "✦ Những ngày xuân dịu dàng bên con ✦";
+    }
+    if (m === 5 || (m === 6 && d <= 5)) {
+      return "✦ Ngày Quốc tế Thiếu nhi vui vẻ của con ✦";
+    }
+    if ((m === 6 && d >= 6) || (m === 7 && d <= 16)) {
+      return "✦ Mừng tháng sinh nhật rực rỡ của Haha ✦";
+    }
+    if ((m === 7 && d >= 17) || m === 8 || m === 9) {
+      return "✦ Mùa Thu trong trẻo & Trung Thu bên con ✦";
+    }
+    return "✦ Những ngày thu đông ấm áp bên con ✦";
+  }
+
+  function formatMilestoneLabel(months, isExactDay) {
+    const prefix = isExactDay ? "Tròn " : "";
+    if (months >= 12 && months % 12 === 0) {
+      return prefix + (months / 12) + " tuổi";
+    }
+    if (months > 12) {
+      const yrs = Math.floor(months / 12);
+      const rem = months % 12;
+      return prefix + yrs + " tuổi " + rem + " tháng";
+    }
+    return prefix + months + " tháng tuổi";
+  }
+
+  function formatNextMilestoneShort(nextMonths) {
+    if (nextMonths >= 12 && nextMonths % 12 === 0) {
+      return "Hẹn con ở mốc tròn " + (nextMonths / 12) + " tuổi";
+    }
+    return "Hẹn con ở tháng thứ " + nextMonths;
+  }
+
+  function computeLiveMilestone(birthDateStr) {
+    const parsed = parseBirthDate(birthDateStr);
+    if (!parsed) return null;
+    const birth = new Date(parsed.year, parsed.month - 1, parsed.day);
     const now = new Date();
     const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const diff = Math.floor((today.getTime() - birth.getTime()) / 86400000);
-    return diff >= 0 ? diff : null;
+    const diffDays = Math.floor((today.getTime() - birth.getTime()) / 86400000);
+    if (diffDays < 0) return null;
+
+    let completedMonths =
+      (today.getFullYear() - parsed.year) * 12 +
+      (today.getMonth() - (parsed.month - 1));
+    if (today.getDate() < parsed.day) {
+      completedMonths -= 1;
+    }
+    completedMonths = Math.max(0, completedMonths);
+
+    const isExactMilestoneDay = today.getDate() === parsed.day && completedMonths > 0;
+    const todayDots = formatDateDots(today);
+    const ageLabel = formatMilestoneLabel(completedMonths, isExactMilestoneDay);
+
+    // Tự động tính cột mốc tháng kế tiếp luôn nằm ở tương lai (tháng 6, tháng 7, ..., 1 tuổi...)
+    let nextMonths = completedMonths + 1;
+    let nextDate = new Date(parsed.year, parsed.month - 1 + nextMonths, parsed.day, 0, 0, 0);
+    while (nextDate.getTime() <= now.getTime()) {
+      nextMonths += 1;
+      nextDate = new Date(parsed.year, parsed.month - 1 + nextMonths, parsed.day, 0, 0, 0);
+    }
+
+    const nextAgeLabel = formatMilestoneLabel(nextMonths, true).toLowerCase();
+
+    return {
+      daysTogether: diffDays,
+      completedMonths: completedMonths,
+      isExactMilestoneDay: isExactMilestoneDay,
+      todayDots: todayDots,
+      seasonKicker: getSeasonKicker(now, parsed.year),
+      milestoneLine: "✦ " + ageLabel + " · " + todayDots + " ✦",
+      pageTitle: "Haha " + ageLabel.toLowerCase() + " · " + todayDots,
+      closingTitle: formatNextMilestoneShort(nextMonths),
+      nextTargetDate: nextDate,
+      nextTargetTitle: "Haha " + nextAgeLabel + " · " + formatDateDots(nextDate),
+      nextMonths: nextMonths,
+    };
   }
 
   /* --------------------------------------------------------------------------
@@ -1782,6 +2931,11 @@
   function renderHero(baby) {
     const container = document.getElementById("hero");
     if (!container || !baby) return;
+
+    const live = computeLiveMilestone(baby.birthDate);
+    if (live && live.pageTitle) {
+      document.title = live.pageTitle;
+    }
 
     const lights = el("div", "hero-lights");
     lights.setAttribute("aria-hidden", "true");
@@ -1802,7 +2956,7 @@
       '<svg viewBox="0 0 64 64" fill="none"><path d="M32 6l5.2 18.8L56 30l-18.8 5.2L32 54l-5.2-18.8L8 30l18.8-5.2L32 6Z" fill="#DFBA70" stroke="#C69B4B" stroke-width="1.2"/></svg>',
       "hero-deco-star-right"
     );
-    magicStar.setAttribute("title", "Bấm để nhận phép màu Giáng Sinh");
+    magicStar.setAttribute("title", "Bấm để nhận phép màu bất ngờ");
     magicStar.addEventListener("click", function (event) {
       const pos = getEventCoords(event, magicStar);
       triggerChristmasMagic(pos.x, pos.y);
@@ -1810,28 +2964,34 @@
     container.appendChild(magicStar);
 
     const inner = el("div", "hero-inner");
+    attachBabyBlurBackdrop(inner, baby.heroBgPhoto || "assets/photos/hero-bg.jpg");
 
     inner.appendChild(
-      el("p", "hero-kicker hero-fade", "✦ Mùa Giáng Sinh đầu tiên của con ✦")
+      el(
+        "p",
+        "hero-kicker hero-fade",
+        (live && live.seasonKicker) || "✦ Mùa Giáng Sinh đầu tiên của con ✦"
+      )
     );
-    inner.appendChild(el("h1", "hero-name hero-fade", baby.nickname));
+    const nameHeading = el("h1", "hero-name hero-fade");
+    const logoWrap = el("span", "hero-name-logo-wrap");
+    const logoImg = document.createElement("img");
+    logoImg.src = "assets/photos/haha-logo.png";
+    logoImg.alt = baby.nickname || "Haha";
+    logoImg.className = "hero-name-logo";
+    logoImg.decoding = "async";
+    logoWrap.appendChild(logoImg);
+    nameHeading.appendChild(logoWrap);
+    inner.appendChild(nameHeading);
 
-    if (baby.fullName) {
-      const fullLine = baby.birthDate
-        ? baby.fullName + " · Sinh ngày " + baby.birthDate
-        : baby.fullName;
+    const milestoneText = (live && live.milestoneLine) || baby.milestoneLine;
+    if (milestoneText) {
       inner.appendChild(
-        el("p", "hero-fullname hero-fade hero-fade-delay-1", fullLine)
+        el("p", "hero-milestone hero-fade hero-fade-delay-1", milestoneText)
       );
     }
 
-    if (baby.milestoneLine) {
-      inner.appendChild(
-        el("p", "hero-milestone hero-fade hero-fade-delay-1", baby.milestoneLine)
-      );
-    }
-
-    const daysTogether = computeDaysTogether(baby.birthDate);
+    const daysTogether = live ? live.daysTogether : null;
     if (daysTogether !== null) {
       inner.appendChild(
         el(
@@ -1930,16 +3090,13 @@
     const wrap = el("div", "container");
     const stage = el("div", "letter-stage reveal");
 
-    // Phong bì đóng kín ban đầu
+    // Phong bì đóng kín ban đầu (dấu hỏi chấm bí mật + nút chạm mở thư gọn tinh tế)
     const envelope = el("div", "letter-envelope");
     envelope.setAttribute("role", "button");
     envelope.setAttribute("tabindex", "0");
     envelope.setAttribute("aria-label", "Chạm để mở lá thư gửi Haha");
     envelope.appendChild(el("div", "letter-envelope-flap"));
-    envelope.appendChild(el("div", "envelope-seal", "11.12"));
-    envelope.appendChild(
-      el("p", "envelope-title", letter.greeting || "Gửi Haha thương yêu")
-    );
+    envelope.appendChild(el("div", "envelope-seal", "?"));
     envelope.appendChild(el("span", "envelope-cta", "✦ Chạm để mở lá thư ✦"));
 
     // Nội dung tờ thư (chỉ lật ra sau khi mở phong bì) + luồng ánh sáng phép thuật
@@ -1949,10 +3106,16 @@
     magicBeam.setAttribute("aria-hidden", "true");
     card.appendChild(magicBeam);
 
-    const stamp = el("button", "letter-stamp", "11.12");
+    const stamp = el("button", "letter-stamp");
     stamp.type = "button";
-    stamp.setAttribute("aria-label", "Con dấu sáp 11.12 — bấm để gọi phép màu Giáng Sinh");
-    stamp.setAttribute("title", "Bấm để gọi Ông Già Noel");
+    const bellImg = document.createElement("img");
+    bellImg.src = "assets/photos/letter-bell.png";
+    bellImg.alt = "Chuông Giáng Sinh";
+    bellImg.className = "letter-bell-img";
+    bellImg.decoding = "async";
+    stamp.appendChild(bellImg);
+    stamp.setAttribute("aria-label", "Bấm chiếc chuông để nhận bất ngờ Giáng Sinh");
+    stamp.setAttribute("title", "Bấm chiếc chuông để gọi Ông Già Noel");
     stamp.addEventListener("click", function (event) {
       const pos = getEventCoords(event, stamp);
       triggerChristmasMagic(pos.x, pos.y);
@@ -2000,7 +3163,6 @@
     function openLetter(fromHero) {
       if (isOpened) return;
       isOpened = true;
-      festiveAudio.enableIfNeeded();
       festiveAudio.playMagicUnroll();
       const pos = getEventCoords(null, envelope);
       spawnSnowBurst(pos.x, pos.y, 24);
@@ -2088,15 +3250,28 @@
           ? String(chapter.monthNumber)
           : String(chapterIndex + 1);
       article.appendChild(el("span", "chapter-dot", dotLabel));
-      if (chapter.badge) {
+      // Chỉ giữ nhãn đặc biệt cho chương Ngày tròn 5 tháng; bỏ ô "Tháng 1..5" vì tiêu đề đã ghi tháng
+      if (isSpecial && chapter.badge) {
         article.appendChild(el("span", "chapter-badge", chapter.badge));
       }
-      article.appendChild(el("h3", "chapter-title", chapter.title));
+      const titleEl = el("h3", "chapter-title");
+      const rawTitle = String(chapter.title || "");
+      const titleParts = rawTitle.split(/\s*[—–-]\s*/);
+      if (titleParts.length >= 2) {
+        titleEl.appendChild(el("span", "chapter-title-month", titleParts[0].trim()));
+        titleEl.appendChild(
+          el("span", "chapter-title-main", titleParts.slice(1).join(" · ").trim())
+        );
+      } else {
+        titleEl.appendChild(el("span", "chapter-title-main", rawTitle));
+      }
+      article.appendChild(titleEl);
       if (chapter.caption) {
         article.appendChild(el("p", "chapter-caption", chapter.caption));
       }
 
       let specialPhotosContainer = null;
+      let onSpecialPhotosShown = null;
 
       if (isSpecial) {
         const giftWrap = el("div", "gift-box-wrap");
@@ -2137,6 +3312,11 @@
               if (specialPhotosContainer) {
                 specialPhotosContainer.hidden = false;
                 specialPhotosContainer.classList.add("is-unlocked");
+                if (typeof onSpecialPhotosShown === "function") {
+                  requestAnimationFrame(function () {
+                    onSpecialPhotosShown();
+                  });
+                }
               }
               giftLabel.textContent = "✦ Hộp quà đã mở — chạm lại để tung pháo giấy ✦";
               magicToast.show("Ho Ho Ho! Chúc mừng Haha tròn 5 tháng tuổi! ✦", 3600);
@@ -2169,21 +3349,27 @@
               src: (chapter.folder || "") + String(item.file).trim(),
               caption: item.caption ? String(item.caption).trim() : "",
               speech: item.speech ? String(item.speech).trim() : "",
+              thumbZoom: typeof item.thumbZoom === "number" ? item.thumbZoom : 1,
+              thumbPos: item.thumbPos ? String(item.thumbPos).trim() : "",
             };
           }
           return null;
         })
         .filter(Boolean);
 
-      // Đọc thêm ảnh gia đình đã góp cho chương này (lưu trong localStorage)
-      const chapterStorageKey = "haha_5m_photos_" + (chapter.id || chapterIndex);
+      // Đọc thêm ảnh gia đình đã góp cho chương này (đổi key v2 để dọn sạch ảnh test cũ)
+      const chapterStorageKey = "haha_5m_photos_v2_" + (chapter.id || chapterIndex);
       let contributedPhotos = [];
       try {
+        localStorage.removeItem("haha_5m_photos_" + (chapter.id || chapterIndex));
         const saved = localStorage.getItem(chapterStorageKey);
         if (saved) contributedPhotos = JSON.parse(saved) || [];
       } catch (e) {}
 
       let allPhotos = basePhotos.concat(contributedPhotos);
+      if (allPhotos.length > 0 && allPhotos[0].src) {
+        attachBabyBlurBackdrop(article, allPhotos[0].src);
+      }
       const photoTarget = specialPhotosContainer || article;
 
       const carouselWrap = el("div", "chapter-carousel");
@@ -2202,16 +3388,40 @@
 
       function updateCarouselArrows() {
         const total = allPhotos.length;
-        const hideArrows = total <= 1;
-        prevBtn.hidden = hideArrows;
-        nextBtn.hidden = hideArrows;
-        track.classList.toggle("is-single", hideArrows);
+        const isSingle = total <= 1;
+        track.classList.toggle("is-single", isSingle);
+        if (isSingle) {
+          prevBtn.hidden = true;
+          nextBtn.hidden = true;
+          return;
+        }
+        const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+        prevBtn.hidden = track.scrollLeft <= 6;
+        nextBtn.hidden = maxScroll <= 6 || track.scrollLeft >= maxScroll - 6;
       }
 
       function renderChapterPhotos(scrollToEnd) {
         track.innerHTML = "";
         if (allPhotos.length === 0) {
-          track.appendChild(createPlaceholderCard(emptyText, emptyHint, "photo"));
+          if (chapter.isComingSoon) {
+            const cs = el("div", "coming-soon-card");
+            cs.appendChild(el("div", "coming-soon-icon", "✦"));
+            cs.appendChild(el("span", "coming-soon-badge", "Coming Soon"));
+            cs.appendChild(
+              el("h4", "coming-soon-title", "Bí mật nhỏ sắp được hé lộ")
+            );
+            cs.appendChild(
+              el(
+                "p",
+                "coming-soon-desc",
+                "Những khoảnh khắc tháng thứ 5 của Haha đang được bố mẹ ấp ủ — cả nhà cũng có thể góp thêm ảnh bên dưới nhé!"
+              )
+            );
+            track.classList.add("is-single");
+            track.appendChild(cs);
+          } else {
+            track.appendChild(createPlaceholderCard(emptyText, emptyHint, "photo"));
+          }
           prevBtn.hidden = true;
           nextBtn.hidden = true;
           return;
@@ -2233,6 +3443,13 @@
           img.decoding = "async";
           img.width = 800;
           img.height = 600;
+          if (photo.thumbPos) {
+            img.style.objectPosition = photo.thumbPos;
+          }
+          if (photo.thumbZoom && photo.thumbZoom !== 1) {
+            img.style.setProperty("--thumb-zoom", String(photo.thumbZoom));
+            img.style.transformOrigin = photo.thumbPos || "center center";
+          }
 
           img.addEventListener("error", function () {
             imgWrap.innerHTML = "";
@@ -2245,6 +3462,29 @@
           btn.appendChild(imgWrap);
           if (photo.caption) {
             btn.appendChild(el("span", "polaroid-caption", photo.caption));
+          }
+
+          if (photo.isUserContributed) {
+            const delBtn = el("span", "polaroid-remove-btn", "×");
+            delBtn.setAttribute("role", "button");
+            delBtn.setAttribute("aria-label", "Xóa ảnh vừa góp");
+            delBtn.setAttribute("title", "Xóa ảnh này");
+            delBtn.addEventListener("click", function (ev) {
+              ev.stopPropagation();
+              const userIdx = contributedPhotos.indexOf(photo);
+              if (userIdx !== -1) {
+                contributedPhotos.splice(userIdx, 1);
+                allPhotos = basePhotos.concat(contributedPhotos);
+                try {
+                  localStorage.setItem(
+                    chapterStorageKey,
+                    JSON.stringify(contributedPhotos)
+                  );
+                } catch (e) {}
+                renderChapterPhotos(false);
+              }
+            });
+            btn.appendChild(delBtn);
           }
 
           btn.addEventListener("click", function (event) {
@@ -2280,8 +3520,15 @@
       nextBtn.addEventListener("click", function () {
         scrollCarousel(1);
       });
+      track.addEventListener("scroll", updateCarouselArrows, { passive: true });
+      window.addEventListener("resize", updateCarouselArrows, { passive: true });
+
+      if (isSpecial) {
+        onSpecialPhotosShown = updateCarouselArrows;
+      }
 
       renderChapterPhotos(false);
+      requestAnimationFrame(updateCarouselArrows);
 
       // Nút "+ Góp thêm ảnh kỷ niệm" ở cuối mỗi chương tháng
       const contributeWrap = el("div", "chapter-contribute");
@@ -2348,6 +3595,7 @@
                 src: dataUrl,
                 caption: "Ảnh gia đình vừa góp ♥",
                 speech: "“Cảm ơn cả nhà đã góp thêm ảnh đẹp cho Haha nha!” ♥",
+                isUserContributed: true,
               };
               contributedPhotos.push(newItem);
               allPhotos = basePhotos.concat(contributedPhotos);
@@ -2410,9 +3658,7 @@
     }
     wrap.appendChild(header);
 
-    const items = Array.isArray(videosConfig.items)
-      ? videosConfig.items.slice(0, 3)
-      : [];
+    const items = Array.isArray(videosConfig.items) ? videosConfig.items : [];
 
     if (items.length === 0) {
       const box = el("div", "reveal");
@@ -2425,18 +3671,44 @@
       );
       wrap.appendChild(box);
     } else {
-      const grid = el("div", "video-grid");
+      const carousel = el("div", "video-carousel reveal");
+      const track = el("div", "video-track");
+      const prevBtn = el("button", "carousel-arrow carousel-arrow-prev", "‹");
+      prevBtn.type = "button";
+      prevBtn.setAttribute("aria-label", "Video trước");
+      const nextBtn = el("button", "carousel-arrow carousel-arrow-next", "›");
+      nextBtn.type = "button";
+      nextBtn.setAttribute("aria-label", "Video kế tiếp");
+
       items.forEach(function (item) {
         if (!item || !item.file) return;
-        const card = el("article", "video-card reveal");
+        const card = el("article", "video-card");
+        if (item.poster) {
+          attachBabyBlurBackdrop(card, item.poster, "center center");
+        }
         const stage = el("div", "video-stage");
 
+        const videoSrc = (videosConfig.folder || "") + item.file;
         const video = document.createElement("video");
-        video.src = (videosConfig.folder || "") + item.file;
+        video.src = videoSrc;
         video.preload = "none";
         video.controls = true;
         video.playsInline = true;
         if (item.poster) video.poster = item.poster;
+
+        // Nút tải xuống video tinh tế ở góc trên phải khi bấm xem video
+        const dlLink = el("a", "video-download-btn");
+        dlLink.href = videoSrc;
+        dlLink.setAttribute("download", item.file || "haha-video.mp4");
+        dlLink.setAttribute("aria-label", "Tải video này về máy");
+        dlLink.setAttribute("title", "Tải video về máy");
+        dlLink.innerHTML =
+          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>';
+        dlLink.addEventListener("click", function (ev) {
+          ev.stopPropagation();
+          festiveAudio.playSparkle();
+          magicToast.show("Đang tải video của Haha về máy... ✦", 2400);
+        });
 
         const playBtn = el("button", "video-play-btn");
         playBtn.type = "button";
@@ -2446,11 +3718,11 @@
         );
         const playCircle = el("span", "video-play-circle");
         playCircle.innerHTML =
-          '<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13l11-6.5-11-6.5z"/></svg>';
+          '<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor" aria-hidden="true"><path d="M7.5 4.8v14.4l12-7.2-12-7.2z"/></svg>';
         playBtn.appendChild(playCircle);
 
         function pauseOtherVideos() {
-          const allVideos = grid.querySelectorAll("video");
+          const allVideos = track.querySelectorAll("video");
           allVideos.forEach(function (other) {
             if (other !== video && !other.paused) {
               other.pause();
@@ -2459,7 +3731,7 @@
         }
 
         function checkResumeMusic() {
-          const allVideos = grid.querySelectorAll("video");
+          const allVideos = track.querySelectorAll("video");
           let anyPlaying = false;
           allVideos.forEach(function (v) {
             if (!v.paused && !v.ended) anyPlaying = true;
@@ -2472,12 +3744,14 @@
           spawnSnowBurst(pos.x, pos.y, 12);
           pauseOtherVideos();
           festiveAudio.pauseForVideo();
+          stage.classList.add("is-playing-mode");
           playBtn.hidden = true;
           video.muted = false;
           const playPromise = video.play();
           if (playPromise && typeof playPromise.catch === "function") {
             playPromise.catch(function () {
               playBtn.hidden = false;
+              stage.classList.remove("is-playing-mode");
               checkResumeMusic();
             });
           }
@@ -2486,6 +3760,7 @@
         video.addEventListener("play", function () {
           pauseOtherVideos();
           festiveAudio.pauseForVideo();
+          stage.classList.add("is-playing-mode");
           playBtn.hidden = true;
           video.muted = false;
         });
@@ -2494,6 +3769,7 @@
 
         video.addEventListener("ended", function () {
           playBtn.hidden = false;
+          stage.classList.remove("is-playing-mode");
           checkResumeMusic();
         });
 
@@ -2510,14 +3786,50 @@
 
         stage.appendChild(video);
         stage.appendChild(playBtn);
+        stage.appendChild(dlLink);
         card.appendChild(stage);
 
         if (item.caption) {
           card.appendChild(el("p", "video-caption", item.caption));
         }
-        grid.appendChild(card);
+        track.appendChild(card);
       });
-      wrap.appendChild(grid);
+
+      function updateVideoArrows() {
+        const isSingle = items.length <= 1;
+        if (isSingle) {
+          prevBtn.hidden = true;
+          nextBtn.hidden = true;
+          return;
+        }
+        const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+        prevBtn.hidden = track.scrollLeft <= 6;
+        nextBtn.hidden = maxScroll <= 6 || track.scrollLeft >= maxScroll - 6;
+      }
+
+      function scrollVideoCarousel(dir) {
+        const firstCard = track.querySelector(".video-card");
+        const stepWidth = firstCard ? firstCard.offsetWidth + 18 : 300;
+        track.scrollBy({
+          left: dir * stepWidth,
+          behavior: prefersReducedMotion ? "auto" : "smooth",
+        });
+      }
+
+      prevBtn.addEventListener("click", function () {
+        scrollVideoCarousel(-1);
+      });
+      nextBtn.addEventListener("click", function () {
+        scrollVideoCarousel(1);
+      });
+      track.addEventListener("scroll", updateVideoArrows, { passive: true });
+      window.addEventListener("resize", updateVideoArrows, { passive: true });
+
+      carousel.appendChild(prevBtn);
+      carousel.appendChild(track);
+      carousel.appendChild(nextBtn);
+      wrap.appendChild(carousel);
+      requestAnimationFrame(updateVideoArrows);
     }
 
     section.appendChild(wrap);
@@ -2559,9 +3871,13 @@
     wrap.appendChild(header);
 
     const fallbackIcons = ["smile", "eye", "chat", "moon", "heart"];
+    const babyPhotoPool = shuffleArray(collectPuzzleImages(CONFIG.puzzle));
     const grid = el("div", "loves-grid");
     (loves.items || []).slice(0, 5).forEach(function (item, index) {
       const card = el("article", "love-card reveal");
+      if (babyPhotoPool.length) {
+        attachBabyBlurBackdrop(card, babyPhotoPool[index % babyPhotoPool.length]);
+      }
       card.appendChild(
         el("span", "love-step-num", "✦ 0" + (index + 1))
       );
@@ -2701,8 +4017,17 @@
     wrap.appendChild(header);
 
     const list = el("div", "wishes-list");
-    (wishes.items || []).forEach(function (item) {
+    const wishPhotoPool = shuffleArray(collectPuzzleImages(CONFIG.puzzle));
+    (wishes.items || []).forEach(function (item, idx) {
       const card = el("article", "wish-card reveal");
+      const bgUrl =
+        item.bgPhoto ||
+        (wishPhotoPool.length
+          ? wishPhotoPool[idx % wishPhotoPool.length]
+          : "");
+      if (bgUrl) {
+        attachBabyBlurBackdrop(card, bgUrl, item.bgPosition || "center 30%");
+      }
       card.appendChild(el("p", "wish-message", "“" + item.message + "”"));
       card.appendChild(el("p", "wish-author", "— " + item.author));
       list.appendChild(card);
@@ -2809,7 +4134,11 @@
         })
         .then(function (data) {
           if (Array.isArray(data)) {
-            comments = data.slice(0, 80);
+            comments = data
+              .filter(function (row) {
+                return !(row && typeof row.text === "string" && row.text.indexOf("__HAHA_SONG__:") === 0);
+              })
+              .slice(0, 80);
             try {
               localStorage.setItem(STORAGE_KEY, JSON.stringify(comments));
             } catch (e) {}
@@ -2885,8 +4214,11 @@
         });
       }
       if (CONFIG.baby && CONFIG.baby.coverPhoto) add(CONFIG.baby.coverPhoto);
+      if (CONFIG.baby && CONFIG.baby.heroBgPhoto) add(CONFIG.baby.heroBgPhoto);
+      if (CONFIG.closing && CONFIG.closing.familyPhoto) add(CONFIG.closing.familyPhoto);
+      add("assets/photos/ong-chau.jpg");
     }
-    return urls.length ? urls : ["assets/photos/ngay tron 5 thang/02.jpg"];
+    return urls.length ? shuffleArray(urls) : ["assets/photos/ngay tron 5 thang/02.jpg"];
   }
 
   function cropImageToSquare(src, callback) {
@@ -3425,77 +4757,103 @@
     }
     card.appendChild(photoWrap);
 
-    card.appendChild(
-      el("h2", "closing-title", closing.title || "Hẹn con ở tháng thứ 6")
+    const liveClosing =
+      typeof CONFIG !== "undefined" && CONFIG.baby
+        ? computeLiveMilestone(CONFIG.baby.birthDate)
+        : null;
+
+    const closingHeadingEl = el(
+      "h2",
+      "closing-title",
+      (liveClosing && liveClosing.closingTitle) || closing.title || "Hẹn con ở tháng thứ 6"
     );
+    card.appendChild(closingHeadingEl);
     if (closing.note) {
       card.appendChild(el("p", "closing-note", closing.note));
     }
 
-    // Bộ đếm ngược thời gian tịnh tiến (Ngày · Giờ · Phút · Giây) — tái sử dụng qua CONFIG.closing.countdown
-    if (closing.countdown && closing.countdown.targetDate) {
-      const cdCfg = closing.countdown;
-      const targetMs = new Date(cdCfg.targetDate).getTime();
-      if (!isNaN(targetMs)) {
-        const cdBox = el("div", "countdown-box");
-        if (cdCfg.label) {
-          cdBox.appendChild(el("p", "countdown-label", cdCfg.label));
-        }
-        if (cdCfg.targetTitle) {
-          cdBox.appendChild(el("p", "countdown-target", cdCfg.targetTitle));
-        }
+    // Bộ đếm ngược thời gian tịnh tiến tự động nối tiếp qua từng mốc tháng (tháng 6, tháng 7, ..., 1 tuổi...)
+    const cdCfg = closing.countdown || {};
+    let activeTargetMs = liveClosing && liveClosing.nextTargetDate
+      ? liveClosing.nextTargetDate.getTime()
+      : cdCfg.targetDate
+      ? new Date(cdCfg.targetDate).getTime()
+      : NaN;
 
-        const cdGrid = el("div", "countdown-grid");
-        const units = [
-          { key: "days", name: "Ngày" },
-          { key: "hours", name: "Giờ" },
-          { key: "mins", name: "Phút" },
-          { key: "secs", name: "Giây" },
-        ];
-        const numNodes = {};
-        units.forEach(function (u) {
-          const box = el("div", "countdown-unit");
-          const num = el("span", "countdown-num", "00");
-          box.appendChild(num);
-          box.appendChild(el("span", "countdown-name", u.name));
-          cdGrid.appendChild(box);
-          numNodes[u.key] = num;
-        });
-        cdBox.appendChild(cdGrid);
+    if (!isNaN(activeTargetMs)) {
+      const cdBox = el("div", "countdown-box");
+      cdBox.appendChild(
+        el("p", "countdown-label", cdCfg.label || "Đếm ngược tới cột mốc kế tiếp")
+      );
+      const targetTitleEl = el(
+        "p",
+        "countdown-target",
+        (liveClosing && liveClosing.nextTargetTitle) || cdCfg.targetTitle || ""
+      );
+      cdBox.appendChild(targetTitleEl);
 
-        const reachedEl = el(
-          "p",
-          "countdown-reached",
-          cdCfg.reachedText || "✦ Chào mừng Haha đã chạm tới cột mốc mới! ✦"
-        );
-        reachedEl.hidden = true;
-        cdBox.appendChild(reachedEl);
+      const cdGrid = el("div", "countdown-grid");
+      const units = [
+        { key: "days", name: "Ngày" },
+        { key: "hours", name: "Giờ" },
+        { key: "mins", name: "Phút" },
+        { key: "secs", name: "Giây" },
+      ];
+      const numNodes = {};
+      units.forEach(function (u) {
+        const box = el("div", "countdown-unit");
+        const num = el("span", "countdown-num", "00");
+        box.appendChild(num);
+        box.appendChild(el("span", "countdown-name", u.name));
+        cdGrid.appendChild(box);
+        numNodes[u.key] = num;
+      });
+      cdBox.appendChild(cdGrid);
 
-        function updateCountdown() {
-          const diff = targetMs - Date.now();
-          if (diff <= 0) {
-            cdGrid.hidden = true;
-            reachedEl.hidden = false;
-            return;
+      const reachedEl = el(
+        "p",
+        "countdown-reached",
+        cdCfg.reachedText || "✦ Chào mừng Haha đã chạm tới cột mốc mới thật rực rỡ! ✦"
+      );
+      reachedEl.hidden = true;
+      cdBox.appendChild(reachedEl);
+
+      function updateCountdown() {
+        let diff = activeTargetMs - Date.now();
+        if (diff <= 0 && typeof CONFIG !== "undefined" && CONFIG.baby) {
+          // Tự động bước sang mốc tháng tiếp theo ngay khi đồng hồ chạm 00:00 ngày 11
+          const nextLive = computeLiveMilestone(CONFIG.baby.birthDate);
+          if (nextLive && nextLive.nextTargetDate) {
+            activeTargetMs = nextLive.nextTargetDate.getTime();
+            targetTitleEl.textContent = nextLive.nextTargetTitle;
+            closingHeadingEl.textContent = nextLive.closingTitle;
+            diff = activeTargetMs - Date.now();
           }
-          const totalSecs = Math.floor(diff / 1000);
-          const days = Math.floor(totalSecs / 86400);
-          const hours = Math.floor((totalSecs % 86400) / 3600);
-          const mins = Math.floor((totalSecs % 3600) / 60);
-          const secs = totalSecs % 60;
-          const pad2 = function (n) {
-            return String(n).padStart(2, "0");
-          };
-          numNodes.days.textContent = String(days);
-          numNodes.hours.textContent = pad2(hours);
-          numNodes.mins.textContent = pad2(mins);
-          numNodes.secs.textContent = pad2(secs);
         }
-
-        updateCountdown();
-        setInterval(updateCountdown, 1000);
-        card.appendChild(cdBox);
+        if (diff <= 0) {
+          cdGrid.hidden = true;
+          reachedEl.hidden = false;
+          return;
+        }
+        cdGrid.hidden = false;
+        reachedEl.hidden = true;
+        const totalSecs = Math.floor(diff / 1000);
+        const days = Math.floor(totalSecs / 86400);
+        const hours = Math.floor((totalSecs % 86400) / 3600);
+        const mins = Math.floor((totalSecs % 3600) / 60);
+        const secs = totalSecs % 60;
+        const pad2 = function (n) {
+          return String(n).padStart(2, "0");
+        };
+        numNodes.days.textContent = String(days);
+        numNodes.hours.textContent = pad2(hours);
+        numNodes.mins.textContent = pad2(mins);
+        numNodes.secs.textContent = pad2(secs);
       }
+
+      updateCountdown();
+      setInterval(updateCountdown, 1000);
+      card.appendChild(cdBox);
     }
 
     const topBtn = el(
@@ -3570,6 +4928,257 @@
   }
 
   /* --------------------------------------------------------------------------
+     Cửa sổ Hộp Nhạc Giáng Sinh tràn màn hình (chọn bài hát & đổi sắc màu trang web)
+     -------------------------------------------------------------------------- */
+  function initPlaylistModal() {
+    const toggleBtn = document.getElementById("playlist-toggle");
+    const modal = document.getElementById("playlist-modal");
+    const listEl = document.getElementById("playlist-list");
+    const closeBtn = document.getElementById("playlist-close");
+    const nowPlayingEl = document.getElementById("playlist-now-playing");
+    if (!toggleBtn || !modal || !listEl) return;
+
+    let closeTimer = null;
+
+    function createNoteSvg() {
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "20");
+      svg.setAttribute("height", "20");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("d", "M9 18V5l12-2v13");
+      const c1 = document.createElementNS(svgNS, "circle");
+      c1.setAttribute("cx", "6");
+      c1.setAttribute("cy", "18");
+      c1.setAttribute("r", "3");
+      const c2 = document.createElementNS(svgNS, "circle");
+      c2.setAttribute("cx", "18");
+      c2.setAttribute("cy", "16");
+      c2.setAttribute("r", "3");
+      svg.appendChild(path);
+      svg.appendChild(c1);
+      svg.appendChild(c2);
+      return svg;
+    }
+
+    function renderList() {
+      const tracks = festiveAudio.getTracks();
+      const activeIdx = festiveAudio.getCurrentIndex();
+      const playing = festiveAudio.isPlaying();
+      listEl.innerHTML = "";
+
+      tracks.forEach(function (track, idx) {
+        const isCurrent = idx === activeIdx;
+        const theme = track.theme;
+        const btn = el("button", "playlist-item" + (isCurrent ? " is-active" : ""));
+        btn.type = "button";
+        btn.setAttribute("role", "option");
+        btn.setAttribute("aria-selected", isCurrent ? "true" : "false");
+        btn.style.setProperty("--item-accent", theme.accent);
+        btn.style.setProperty("--item-soft", theme.soft);
+        btn.style.setProperty("--item-orb", theme.orb);
+
+        const orb = el("span", "playlist-orb");
+        orb.setAttribute("aria-hidden", "true");
+        orb.appendChild(createNoteSvg());
+        btn.appendChild(orb);
+
+        const info = el("div", "playlist-info");
+        const titleRow = el("div", "playlist-item-title-row");
+        titleRow.appendChild(el("span", "playlist-item-title", track.title));
+        if (track.isDefault) {
+          titleRow.appendChild(el("span", "playlist-default-pill", "Mặc định"));
+        }
+        info.appendChild(titleRow);
+        info.appendChild(el("div", "playlist-item-artist", track.artist));
+
+        const themeMeta = el("div", "playlist-theme-meta");
+        const swatches = el("span", "playlist-swatches");
+        swatches.setAttribute("aria-hidden", "true");
+        (theme.swatches || []).forEach(function (hex) {
+          const sw = el("span", "playlist-swatch");
+          sw.style.backgroundColor = hex;
+          swatches.appendChild(sw);
+        });
+        themeMeta.appendChild(swatches);
+        themeMeta.appendChild(el("span", "playlist-theme-name", theme.name));
+        info.appendChild(themeMeta);
+        btn.appendChild(info);
+
+        if (isCurrent && playing) {
+          const eq = el("span", "playlist-eq");
+          eq.setAttribute("aria-hidden", "true");
+          eq.appendChild(el("span", ""));
+          eq.appendChild(el("span", ""));
+          eq.appendChild(el("span", ""));
+          btn.appendChild(eq);
+        } else {
+          const arrow = el("span", "playlist-pick-arrow", isCurrent ? "✦" : "▶");
+          arrow.setAttribute("aria-hidden", "true");
+          btn.appendChild(arrow);
+        }
+
+        if (track.isContributed && !track.isSharedCloud) {
+          const rmBtn = el("button", "playlist-remove-btn", "×");
+          rmBtn.type = "button";
+          rmBtn.setAttribute("aria-label", "Xóa bài hát đã gửi");
+          rmBtn.title = "Xóa bài hát này";
+          rmBtn.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            festiveAudio.removeContributedSong(track.id);
+          });
+          btn.appendChild(rmBtn);
+        }
+
+        btn.addEventListener("click", function () {
+          festiveAudio.selectTrack(idx);
+          renderList();
+          setTimeout(closeModal, 280);
+        });
+
+        listEl.appendChild(btn);
+      });
+
+      if (nowPlayingEl) {
+        const cur = festiveAudio.getCurrentTrack();
+        nowPlayingEl.textContent =
+          (playing ? "♫ Đang phát: " : "Đang chọn: ") +
+          cur.title +
+          " · " +
+          cur.theme.name;
+      }
+    }
+
+    // Mục "Gửi 1 bài hát tới bé Ha" (file âm thanh hoặc link YouTube)
+    const sendToggle = document.getElementById("playlist-send-toggle");
+    const sendForm = document.getElementById("playlist-send-form");
+    const titleInput = document.getElementById("song-title-input");
+    const senderInput = document.getElementById("song-sender-input");
+    const fileInput = document.getElementById("song-file-input");
+    const fileNameEl = document.getElementById("song-file-name");
+    const linkInput = document.getElementById("song-link-input");
+    const statusEl = document.getElementById("song-send-status");
+    const submitBtn = document.getElementById("song-send-submit");
+
+    if (sendToggle && sendForm) {
+      sendToggle.addEventListener("click", function () {
+        const willOpen = sendForm.hidden;
+        sendForm.hidden = !willOpen;
+        sendToggle.setAttribute("aria-expanded", willOpen ? "true" : "false");
+        if (willOpen && titleInput) {
+          setTimeout(function () { titleInput.focus(); }, 60);
+        }
+      });
+    }
+
+    if (fileInput && fileNameEl) {
+      fileInput.addEventListener("change", function () {
+        const f = fileInput.files && fileInput.files[0];
+        if (!f) {
+          fileNameEl.textContent = "Chọn file âm thanh từ máy (.mp3, .m4a, .wav...)";
+          return;
+        }
+        fileNameEl.textContent = f.name;
+        if (titleInput && !titleInput.value.trim()) {
+          titleInput.value = f.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim().slice(0, 68);
+        }
+      });
+    }
+
+    if (sendForm) {
+      sendForm.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
+        const link = linkInput ? linkInput.value.trim() : "";
+        const title = titleInput ? titleInput.value.trim() : "";
+        const sender = senderInput ? senderInput.value.trim() : "";
+
+        if (!file && !link) {
+          if (statusEl) statusEl.textContent = "Hãy chọn file nhạc hoặc dán link YouTube nhé!";
+          return;
+        }
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = "Đang gửi...";
+        }
+
+        festiveAudio
+          .addContributedSong({
+            title: title,
+            sender: sender,
+            file: file,
+            link: link,
+          })
+          .then(function (res) {
+            if (submitBtn) {
+              submitBtn.disabled = false;
+              submitBtn.textContent = "Gửi tặng Ha";
+            }
+            if (!res || !res.ok) {
+              if (statusEl) statusEl.textContent = (res && res.error) || "Chưa gửi được bài hát, bạn thử lại nhé!";
+              return;
+            }
+            if (titleInput) titleInput.value = "";
+            if (linkInput) linkInput.value = "";
+            if (fileInput) fileInput.value = "";
+            if (fileNameEl) fileNameEl.textContent = "Chọn file âm thanh từ máy (.mp3, .m4a, .wav...)";
+            if (statusEl) statusEl.textContent = "Đã gửi tặng bé Ha & đang phát ngay ✦";
+            sendForm.hidden = true;
+            if (sendToggle) sendToggle.setAttribute("aria-expanded", "false");
+            renderList();
+            setTimeout(closeModal, 360);
+          });
+      });
+    }
+
+    function openModal() {
+      if (closeTimer) {
+        clearTimeout(closeTimer);
+        closeTimer = null;
+      }
+      renderList();
+      modal.hidden = false;
+      document.body.classList.add("no-scroll");
+      toggleBtn.setAttribute("aria-expanded", "true");
+      festiveAudio.playSparkle();
+      requestAnimationFrame(function () {
+        modal.classList.add("is-open");
+      });
+    }
+
+    function closeModal() {
+      modal.classList.remove("is-open");
+      toggleBtn.setAttribute("aria-expanded", "false");
+      document.body.classList.remove("no-scroll");
+      closeTimer = setTimeout(function () {
+        modal.hidden = true;
+      }, 340);
+    }
+
+    toggleBtn.addEventListener("click", openModal);
+    if (closeBtn) closeBtn.addEventListener("click", closeModal);
+    modal.querySelectorAll("[data-playlist-close]").forEach(function (elClose) {
+      elClose.addEventListener("click", closeModal);
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && !modal.hidden) {
+        closeModal();
+      }
+    });
+
+    festiveAudio.setOnPlaylistChange(function () {
+      if (!modal.hidden) renderList();
+    });
+    renderList();
+  }
+
+  /* --------------------------------------------------------------------------
      Khởi chạy trang
      -------------------------------------------------------------------------- */
   function init() {
@@ -3594,6 +5203,7 @@
     confettiField.init();
     hahaStickers.init();
     festiveAudio.init();
+    initPlaylistModal();
     initGlobalDoubleClickMagic();
   }
 

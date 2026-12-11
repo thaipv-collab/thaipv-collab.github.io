@@ -1885,6 +1885,17 @@
       flakes.sort(function (a, b) { return a.z - b.z; });
 
       window.addEventListener("resize", resize, { passive: true });
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) {
+          if (rafId) {
+            cancelAnimationFrame(rafId);
+            rafId = null;
+          }
+        } else {
+          lastDrawTs = 0;
+          if (!rafId) rafId = requestAnimationFrame(draw);
+        }
+      });
       if (!rafId) draw();
     }
 

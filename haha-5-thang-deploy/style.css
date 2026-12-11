@@ -196,6 +196,11 @@ a:focus-visible {
   contain: layout style;
 }
 
+.section:not(#hero) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 480px;
+}
+
 /* Phân cấp rõ ràng: Tiêu đề gọn ôm chữ + bóng đổ 3D nổi khối mềm */
 .section-header {
   position: relative;
@@ -1155,7 +1160,6 @@ body.sound-is-playing .hint-ticker {
   display: block;
   filter: var(--logo-filter, none) drop-shadow(0 6px 14px rgba(30, 70, 53, 0.22));
   transition: filter 0.7s ease;
-  animation: hahaLogoBlink 6.2s ease-in-out infinite;
 }
 
 /* Hiệu ứng light-leak ánh sáng trượt tinh tế nằm gọn bên trong nét chữ HAHA */

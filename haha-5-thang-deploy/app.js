@@ -1615,7 +1615,9 @@
     let profile = CHRISTMAS_THEMES["nordic-pine"].snow;
 
     function getTargetCount() {
-      return width < 640 ? (profile.countMobile || 24) : (profile.countDesktop || 36);
+      const desktop = profile.countDesktop || 36;
+      const mobile = Math.min(34, profile.countMobile || 24);
+      return width < 640 ? mobile : desktop;
     }
 
     function pickFrom(arr) {
@@ -1626,7 +1628,8 @@
       if (!canvas) return;
       width = window.innerWidth;
       height = window.innerHeight;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dprCap = width < 768 ? 1.5 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, dprCap);
       canvas.width = Math.floor(width * dpr);
       canvas.height = Math.floor(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -1776,11 +1779,12 @@
       const rgb = p.rgb;
       const color = "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", " + alpha.toFixed(2) + ")";
 
-      // Bông tuyết lớp gần (z > 0.78) có ánh hào quang mềm tạo chiều sâu 3D
+      // Bông tuyết lớp gần (z > 0.78) vẽ thêm quầng sáng nhẹ GPU-friendly thay cho shadowBlur
       if (p.z > 0.78 && p.shape !== "bokeh") {
-        ctx.save();
-        ctx.shadowColor = "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", 0.55)";
-        ctx.shadowBlur = 7;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * 1.9, 0, Math.PI * 2);
+        ctx.fillStyle = "rgba(" + rgb[0] + ", " + rgb[1] + ", " + rgb[2] + ", " + (alpha * 0.16).toFixed(2) + ")";
+        ctx.fill();
       }
 
       if (p.shape === "crystal-6") {
@@ -1799,17 +1803,24 @@
         ctx.fillStyle = color;
         ctx.fill();
       }
-
-      if (p.z > 0.78 && p.shape !== "bokeh") {
-        ctx.restore();
-      }
     }
 
-    function draw() {
+    let lastDrawTs = 0;
+
+    function draw(ts) {
       if (!ctx) return;
+      // Trên điện thoại giới hạn ~36fps để cuộn siêu mượt và tiết kiệm pin
+      const minInterval = width < 768 ? 27 : 0;
+      if (minInterval && ts && ts - lastDrawTs < minInterval) {
+        rafId = requestAnimationFrame(draw);
+        return;
+      }
+      const stepScale = minInterval && lastDrawTs && ts ? Math.min(2.2, (ts - lastDrawTs) / 16.67) : 1;
+      lastDrawTs = ts || performance.now();
+
       ctx.clearRect(0, 0, width, height);
       const now = Date.now();
-      const boost = now < flurryUntil ? 1.85 : 1;
+      const boost = (now < flurryUntil ? 1.85 : 1) * stepScale;
       const wind = profile.wind || 0;
       const swayAmp = profile.swayAmp || 0.45;
 
@@ -1818,7 +1829,7 @@
         f.phase += f.phaseSpeed * boost;
         f.rot += f.rotSpeed * boost;
         f.y += f.speedY * boost;
-        f.x += wind * f.windFactor + Math.sin(f.phase) * swayAmp * f.swayFactor;
+        f.x += (wind * f.windFactor + Math.sin(f.phase) * swayAmp * f.swayFactor) * stepScale;
 
         if (f.y > height + 22) {
           flakes[i] = makeFlake(false, false);
@@ -1834,10 +1845,10 @@
       // Tuyết lấp lánh tăng cường khi đổi bài / mừng Ngày tròn 5 tháng / Phép màu Giáng Sinh
       for (let j = extraFlakes.length - 1; j >= 0; j -= 1) {
         const s = extraFlakes[j];
-        s.phase += 0.04;
-        s.rot += s.rotSpeed * 1.6;
-        s.y += s.speedY;
-        s.x += wind * s.windFactor + Math.sin(s.phase) * (swayAmp * 1.3);
+        s.phase += 0.04 * stepScale;
+        s.rot += s.rotSpeed * 1.6 * stepScale;
+        s.y += s.speedY * stepScale;
+        s.x += (wind * s.windFactor + Math.sin(s.phase) * (swayAmp * 1.3)) * stepScale;
         const twinkle = 0.55 + 0.45 * Math.sin(s.phase * 2.5);
         drawParticle(s, Math.max(0, s.alpha * twinkle));
 
@@ -2260,31 +2271,36 @@
           sources.push(CONFIG.baby.heroBgPhoto);
         }
       }
-      const randomized = shuffleArray(sources);
+      const randomized = shuffleArray(sources).slice(0, 8);
 
-      randomized.forEach(function (src) {
-        const img = new Image();
-        img.decoding = "async";
-        img.onload = function () {
-          try {
-            const w = img.naturalWidth || img.width;
-            const h = img.naturalHeight || img.height;
-            // Cắt cận trung tâm hơi lệch trên (22%) lấy trọn khuôn mặt biểu cảm của Haha
-            const side = Math.min(w, h) * 0.78;
-            const sx = (w - side) / 2;
-            const sy = Math.max(0, (h - side) * 0.22);
-            const canvas = document.createElement("canvas");
-            canvas.width = 160;
-            canvas.height = 160;
-            const ctx = canvas.getContext("2d");
-            ctx.drawImage(img, sx, sy, side, side, 0, 0, 160, 160);
-            urls.push(canvas.toDataURL("image/jpeg", 0.88));
-          } catch (e) {
-            urls.push(src);
-          }
-        };
-        img.src = src;
-      });
+      // Trì hoãn cắt sticker để trang hiển thị & cuộn mượt ngay khi vừa mở
+      setTimeout(function () {
+        randomized.forEach(function (src, idx) {
+          setTimeout(function () {
+            const img = new Image();
+            img.decoding = "async";
+            img.onload = function () {
+              try {
+                const w = img.naturalWidth || img.width;
+                const h = img.naturalHeight || img.height;
+                // Cắt cận trung tâm hơi lệch trên (22%) lấy trọn khuôn mặt biểu cảm của Haha
+                const side = Math.min(w, h) * 0.78;
+                const sx = (w - side) / 2;
+                const sy = Math.max(0, (h - side) * 0.22);
+                const canvas = document.createElement("canvas");
+                canvas.width = 140;
+                canvas.height = 140;
+                const ctx = canvas.getContext("2d");
+                ctx.drawImage(img, sx, sy, side, side, 0, 0, 140, 140);
+                urls.push(canvas.toDataURL("image/jpeg", 0.85));
+              } catch (e) {
+                urls.push(src);
+              }
+            };
+            img.src = src;
+          }, idx * 140);
+        });
+      }, 1800);
     }
 
     function spawnBurst(x, y, count) {
